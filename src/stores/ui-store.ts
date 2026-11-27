@@ -38,7 +38,7 @@ export const useUiStore = create<UiState>()(
       setAgentsView: (agentsView) => set({ agentsView }),
     }),
     {
-      name: "agentline.ui",
+      name: "tendril.ui",
       storage: createJSONStorage(() => (typeof window === "undefined" ? serverStorage : window.localStorage)),
       skipHydration: true,
       partialize: (s) => ({ sidebarCollapsed: s.sidebarCollapsed, workspaceId: s.workspaceId, agentsView: s.agentsView }),

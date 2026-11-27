@@ -14,7 +14,7 @@ from collections.abc import AsyncIterator
 from cryptography.fernet import Fernet
 
 # Configure settings *before* the app is imported.
-os.environ.setdefault("TEST_DATABASE_URL", "postgresql+asyncpg://agentline:agentline@127.0.0.1:55432/agentline_test")
+os.environ.setdefault("TEST_DATABASE_URL", "postgresql+asyncpg://tendril:tendril@127.0.0.1:55432/tendril_test")
 os.environ.setdefault("TEST_REDIS_URL", "redis://127.0.0.1:56379/15")
 os.environ["ENVIRONMENT"] = "test"
 os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]

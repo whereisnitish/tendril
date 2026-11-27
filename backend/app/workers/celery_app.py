@@ -9,7 +9,7 @@ from app.core.config import get_settings
 
 settings = get_settings()
 
-celery_app = Celery("agentline", broker=settings.broker_url, backend=settings.result_backend, include=["app.workers.tasks"])
+celery_app = Celery("tendril", broker=settings.broker_url, backend=settings.result_backend, include=["app.workers.tasks"])
 
 celery_app.conf.update(
     task_serializer="json",
@@ -26,14 +26,14 @@ celery_app.conf.update(
     result_expires=3600,
     broker_transport_options={"visibility_timeout": 4 * 3600},
     task_routes={
-        "agentline.run_execution": {"queue": "executions"},
-        "agentline.run_workflow": {"queue": "workflows"},
-        "agentline.maintenance.*": {"queue": "maintenance"},
+        "tendril.run_execution": {"queue": "executions"},
+        "tendril.run_workflow": {"queue": "workflows"},
+        "tendril.maintenance.*": {"queue": "maintenance"},
     },
     beat_schedule={
-        "dispatch-scheduled-tasks": {"task": "agentline.maintenance.dispatch_scheduled", "schedule": 30.0},
-        "reap-stale-executions": {"task": "agentline.maintenance.reap_stale", "schedule": 60.0},
-        "reap-orphan-browsers": {"task": "agentline.maintenance.reap_browsers", "schedule": 120.0},
-        "prune-old-events": {"task": "agentline.maintenance.prune_events", "schedule": crontab(hour=3, minute=17)},
+        "dispatch-scheduled-tasks": {"task": "tendril.maintenance.dispatch_scheduled", "schedule": 30.0},
+        "reap-stale-executions": {"task": "tendril.maintenance.reap_stale", "schedule": 60.0},
+        "reap-orphan-browsers": {"task": "tendril.maintenance.reap_browsers", "schedule": 120.0},
+        "prune-old-events": {"task": "tendril.maintenance.prune_events", "schedule": crontab(hour=3, minute=17)},
     },
 )

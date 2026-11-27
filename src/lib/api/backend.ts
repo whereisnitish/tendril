@@ -451,7 +451,7 @@ function toActivity(a: BActivity, i: number): ActivityEvent | null {
 
 /* ------------------------------------------------------------ notifications */
 
-const READ_KEY = "agentline:notifications:read";
+const READ_KEY = "tendril:notifications:read";
 
 function readIds(): Set<string> {
   try {

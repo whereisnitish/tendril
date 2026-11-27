@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-
 from app.core.config import get_settings
 from tests.helpers import make_agent, make_credential
 

@@ -1,6 +1,6 @@
 # Backend Architecture
 
-Backend for Agentline, a multi-tenant SaaS where users build AI agents that operate real websites
+Backend for Tendril, a multi-tenant SaaS where users build AI agents that operate real websites
 through isolated Playwright MCP browsers, using their own LLM keys.
 
 Status of each part is tracked in [IMPLEMENTATION_CHECKLIST.md](IMPLEMENTATION_CHECKLIST.md).

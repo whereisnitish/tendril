@@ -4,7 +4,7 @@ Never runs by default. Inside the worker container, with your own key:
 
     docker compose run --rm -v "$PWD/../backend/tests:/app/tests" \
       -e RUN_BROWSER_TESTS=1 -e LIVE_LLM_PROVIDER=openai -e LIVE_LLM_MODEL=gpt-4.1-mini -e LIVE_LLM_API_KEY=sk-... \
-      -e TEST_DATABASE_URL=postgresql+asyncpg://USER:PASS@postgres:5432/agentline_test -e TEST_REDIS_URL=redis://redis:6379/15 \
+      -e TEST_DATABASE_URL=postgresql+asyncpg://USER:PASS@postgres:5432/tendril_test -e TEST_REDIS_URL=redis://redis:6379/15 \
       worker pytest -m live_llm -s
 
 The key is used for one short task (a few thousand tokens) and is never logged.

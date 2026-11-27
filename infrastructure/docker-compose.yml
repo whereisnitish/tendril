@@ -1,21 +1,21 @@
-# Agentline backend stack. Run from this directory:
-#   cp .env.example .env                 # then fill in the secrets
-#   docker compose build                 # also builds the browser image
-#   docker compose up -d
-# Public entry point: http://localhost:${HTTP_PORT:-8080}  (API under /api/v1, live view under /live)
+# Tendril: the full stack (web app, API, workers, browsers). Run from this directory:
+#   ../setup.sh  (or ..\setup.ps1)       # creates .env with generated secrets
+#   docker compose up -d --build         # first build takes several minutes
+# Web app:  http://localhost:${WEB_PORT:-3000}
+# API:      http://localhost:${HTTP_PORT:-8080}  (API under /api/v1, live view under /live)
 #
 # Networks:
-#   backend    api, workers, postgres, redis, minio, nginx, live-proxy
+#   backend    web, api, workers, postgres, redis, minio, nginx, live-proxy
 #   browser    INTERNAL (no internet): browser containers, workers (MCP), live-proxy (noVNC), egress-proxy
 #   egress     egress-proxy's route to the internet (the only one browsers get)
 #   docker-api INTERNAL: workers ↔ docker-proxy (filtered Docker API)
 
-name: agentline
+name: tendril
 
 x-backend: &backend
   build:
     context: ../backend
-  image: agentline/backend:latest
+  image: tendril/backend:latest
   env_file: .env
   environment: &backend-env
     DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -124,11 +124,11 @@ services:
     networks: [docker-api]
     restart: unless-stopped
 
-  # Builds agentline/browser:latest (started per execution by the worker, never run here).
+  # Builds tendril/browser:latest (started per execution by the worker, never run here).
   browser-image:
     build:
       context: ./browser
-    image: ${BROWSER_IMAGE:-agentline/browser:latest}
+    image: ${BROWSER_IMAGE:-tendril/browser:latest}
     entrypoint: ["/bin/true"]
     restart: "no"
     network_mode: none
@@ -138,7 +138,7 @@ services:
   egress-proxy:
     build:
       context: ./egress-proxy
-    image: agentline/egress-proxy:latest
+    image: tendril/egress-proxy:latest
     networks:
       egress: {}
       browser:
@@ -167,6 +167,26 @@ services:
     networks: [backend]
     restart: unless-stopped
 
+  # Next.js web app. NEXT_PUBLIC_* URLs are what the *browser* uses, so they point at the
+  # published nginx port; server-side sign-in calls go to nginx inside the network.
+  web:
+    build:
+      context: ..
+      args:
+        BACKEND_API_URL: http://nginx:8080/api/v1
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8080/api/v1}
+        NEXT_PUBLIC_WS_URL: ${NEXT_PUBLIC_WS_URL:-ws://localhost:8080/api/v1/ws}
+    image: tendril/web:latest
+    environment:
+      BACKEND_API_URL: http://nginx:8080/api/v1
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      nginx: { condition: service_started }
+    networks: [backend]
+    restart: unless-stopped
+
   # Optional S3-compatible artifact storage: `docker compose --profile minio up -d`
   # and set STORAGE_BACKEND=minio plus MINIO_* in .env.
   minio:
@@ -184,7 +204,7 @@ services:
 networks:
   backend: {}
   browser:
-    name: agentline_browser
+    name: tendril_browser
     internal: true
   egress: {}
   docker-api:

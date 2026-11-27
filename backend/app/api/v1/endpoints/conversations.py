@@ -9,7 +9,14 @@ from fastapi import APIRouter, Depends, Header, Response, status
 
 from app.api.deps import DB, Ctx, RedisDep
 from app.schemas.common import Page, PageParams
-from app.schemas.conversations import ConversationCreate, ConversationDetail, ConversationOut, ConversationUpdate, MessageCreate, TurnOut
+from app.schemas.conversations import (
+    ConversationCreate,
+    ConversationDetail,
+    ConversationOut,
+    ConversationUpdate,
+    MessageCreate,
+    TurnOut,
+)
 from app.services.conversations import service
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])

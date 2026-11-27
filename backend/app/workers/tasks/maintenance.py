@@ -130,22 +130,22 @@ async def prune_events(days: int = 30) -> int:
         return result.rowcount or 0
 
 
-@celery_app.task(name="agentline.maintenance.dispatch_scheduled", ignore_result=True)
+@celery_app.task(name="tendril.maintenance.dispatch_scheduled", ignore_result=True)
 def dispatch_scheduled_task() -> int:
     return _run(dispatch_scheduled())
 
 
-@celery_app.task(name="agentline.maintenance.reap_stale", ignore_result=True)
+@celery_app.task(name="tendril.maintenance.reap_stale", ignore_result=True)
 def reap_stale_task() -> int:
     return _run(reap_stale())
 
 
-@celery_app.task(name="agentline.maintenance.reap_browsers", ignore_result=True)
+@celery_app.task(name="tendril.maintenance.reap_browsers", ignore_result=True)
 def reap_browsers_task() -> int:
     return _run(reap_browsers())
 
 
-@celery_app.task(name="agentline.maintenance.prune_events", ignore_result=True)
+@celery_app.task(name="tendril.maintenance.prune_events", ignore_result=True)
 def prune_events_task() -> int:
     return _run(prune_events())
 

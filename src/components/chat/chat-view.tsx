@@ -52,7 +52,7 @@ const SUGGESTIONS = [
   "Collect the titles and prices of the first 5 books on books.toscrape.com as a table",
 ];
 
-const LAST_AGENT_KEY = "agentline:chat:last-agent";
+const LAST_AGENT_KEY = "tendril:chat:last-agent";
 
 function readLastAgent(): string | null {
   try {

@@ -105,7 +105,9 @@ export async function backend<T>(
   throw new BackendError(res.status, code, message, fields);
 }
 
-const isProd = process.env.NODE_ENV === "production";
+// Secure cookies by default in production. COOKIE_SECURE=false allows plain-HTTP
+// self-hosting (e.g. the Docker Compose quick start opened from another machine).
+const isProd = process.env.COOKIE_SECURE ? process.env.COOKIE_SECURE === "true" : process.env.NODE_ENV === "production";
 
 function cookieOptions(expiresAt: string) {
   return {

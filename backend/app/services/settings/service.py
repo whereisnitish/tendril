@@ -18,7 +18,13 @@ from app.core.config import get_settings
 from app.core.exceptions import ValidationFailedError
 from app.core.permissions import Action
 from app.db.models import LLMCredential, LLMProvider, Workspace
-from app.schemas.settings import LimitSettings, NotificationSettings, SecuritySettings, WorkspaceSettingsOut, WorkspaceSettingsPatch
+from app.schemas.settings import (
+    LimitSettings,
+    NotificationSettings,
+    SecuritySettings,
+    WorkspaceSettingsOut,
+    WorkspaceSettingsPatch,
+)
 from app.services.context import WorkspaceContext
 
 

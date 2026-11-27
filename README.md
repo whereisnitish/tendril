@@ -1,122 +1,193 @@
-# Agentline — Multi-agent browser automation (frontend)
+<div align="center">
 
-Frontend for a platform where users create AI agents, connect their own LLM API keys, give them browser
-tasks (mostly through chat), and watch them operate real websites.
+<img src="public/tendril.svg" alt="" width="72" height="72" />
 
-Every screen shows real data from the FastAPI backend in `backend/`; there is no demo or sample data.
-The backend must be running: see `backend/README.md` (`cd infrastructure && docker compose up -d`).
+# Tendril
 
-## Stack
+**Self-hosted AI agents that use a real browser. Tell them what to do in chat, then watch them work live.**
 
-Next.js 16 (App Router, Cache Components) · TypeScript (strict) · Tailwind CSS 4 · shadcn/ui (Radix) ·
-Lucide · Recharts · React Hook Form + Zod · Zustand · TanStack Query · Framer Motion
+[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![CI](https://github.com/whereisnitish/tendril/actions/workflows/ci.yml/badge.svg)](https://github.com/whereisnitish/tendril/actions/workflows/ci.yml)
 
-## Getting started
+</div>
+
+Tendril is an open-source platform for browser automation with AI agents. You create agents, connect
+your own LLM API key (OpenAI, Anthropic, Gemini, OpenRouter or a local Ollama), and give them tasks in
+plain language: *"collect every quote and author from the first two pages of quotes.toscrape.com as a
+table"*. Each run gets its own isolated Chromium, streamed live next to the chat, so you can see each
+step, pause it, or take over the mouse and keyboard yourself.
+
+<!-- Screenshot: add docs/images/chat.png (chat on the left, live browser on the right) and uncomment.
+<p align="center"><img src="docs/images/chat.png" alt="Tendril chat with an agent's live browser beside it" /></p>
+-->
+
+## Features
+
+- **Chat with your agents.** Ask, follow up, and refine. Results come back as text, tables (CSV) or JSON.
+- **Live browser view.** The agent's real browser is streamed beside the chat (noVNC). Pause, resume, stop,
+  or **take control** and hand it back.
+- **Human in the loop.** Purchases, form submissions, deletions and CAPTCHAs wait for your approval; the
+  agent can ask you questions mid-run.
+- **Bring your own key.** Keys are encrypted at rest, never shown again, and tested before saving. There is no
+  shared platform key.
+- **Tasks and workflows.** Save tasks with inputs, schedule one for later, or chain agents into multi-step
+  workflows.
+- **Full run history.** Step timeline, screenshots, logs, token usage and cost for every run.
+- **Teams.** Workspaces, invitations and owner / admin / member roles.
+- **Isolation by default.** One locked-down container per run, egress through a filtering proxy, and page
+  content treated as untrusted input.
+
+## Quick start
+
+You need [Docker](https://docs.docker.com/get-docker/) with Compose v2 (Docker Desktop on Windows and
+macOS) and about 4 GB of free RAM: roughly 2 GB for the stack, plus 2 GB for each run in progress.
 
 ```bash
-npm install
-npm run dev        # http://localhost:3000 → redirects to /dashboard
-npm run build      # production build + type check
-npm run lint
+git clone https://github.com/whereisnitish/tendril.git
+cd tendril
+bash setup.sh          # Windows (PowerShell): .\setup.ps1
 ```
 
-Copy `.env.example` to `.env.local`, set the three backend URLs (`BACKEND_API_URL`,
-`NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_WS_URL`) and add this app's origin to the backend's `CORS_ORIGINS`.
-Set them **before `next build`**: some pages are prerendered with them. Without them the app shows a
-"backend isn't configured" message.
+The script writes `infrastructure/.env` with freshly generated secrets, then builds and starts everything.
+The first build takes several minutes. Then:
 
-### Chat (`/dashboard/chat`): the main way to use the app
+1. Open **http://localhost:3000** and create an account.
+2. Go to **Chat**, click **Create an agent**, and pick a provider, a model and your API key.
+   [Google AI Studio](https://aistudio.google.com) offers a free Gemini key; `gemini-2.5-flash` is a good start.
+3. Ask for something, for example: `Go to https://books.toscrape.com and list the first 10 books with their prices`.
 
-Pick an agent, say what you want done ("collect the first 5 book prices on books.toscrape.com as a table"),
-and watch it happen: the agent's steps stream into the chat while its **real browser** is streamed live in
-the side panel (noVNC, view-only). Afterwards the panel shows the final page.
+Useful commands (from `infrastructure/`):
 
-- Each message runs as a real task execution on the worker. Follow-ups get the earlier turns as context
-  (fenced as untrusted data, since results can contain web-page text). One run at a time per chat.
-- When the agent asks for help, reply in the chat, or **take control** of the browser yourself and hand it
-  back. Sensitive actions (purchases, submissions, deletions) and CAPTCHAs wait for your approval.
-- Pause / resume / stop / take control are in the panel's toolbar.
-- No agent yet? "Create an agent" asks for a provider, model and API key (tested before saving).
-- Needs `BACKEND_API_URL`, `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_WS_URL` (e.g.
-  `ws://localhost:8080/api/v1/ws`), and the frontend origin in the backend's `CORS_ORIGINS`. The browser
-  calls the API directly with the user's 15-minute access token, so per-client rate limits stay per client.
-- Chats are private to the user who started them.
+```bash
+docker compose ps              # what's running
+docker compose logs -f worker  # watch agent runs
+docker compose down            # stop (data is kept in Docker volumes)
+```
 
-### Accounts (sign up, sign in, password reset)
+<details>
+<summary>Manual setup (without the script)</summary>
 
-Accounts use `BACKEND_API_URL` (server-only, e.g. `http://localhost:8080/api/v1` with the Docker Compose
-stack). Every `/dashboard` page requires signing in.
+```bash
+cd infrastructure
+cp .env.example .env
+docker compose run --rm --no-deps api python scripts/generate_key.py   # paste both lines into .env
+# also set POSTGRES_PASSWORD in .env
+docker compose up -d --build
+```
 
-| Route | Page |
+</details>
+
+### Things to try
+
+Practice sites built for automation work best:
+
+| Try | What it shows |
 | --- | --- |
-| `/login` · `/signup` | Sign in / create an account (and a first workspace) |
-| `/forgot-password` · `/reset-password?token=…` | Request a reset link / choose a new password |
+| `Open https://example.com and tell me the page heading` | The basic loop |
+| `Collect the quotes and authors from the first 2 pages of https://quotes.toscrape.com as a table` | Paging, structured output |
+| `Fill in the pizza order form at https://httpbin.org/forms/post and submit it` | Approval before submitting |
+| `Log in to https://quotes.toscrape.com/login. Ask me for the username and password` | The agent asking you for input |
 
-How it works:
-- The browser only talks to the app's own `/api/auth/*` route handlers, which call the FastAPI auth API.
-  The refresh token is kept in an **httpOnly** cookie that page scripts can't read; the 15-minute access
-  token is in an httpOnly cookie too and is handed to client code only for API/WebSocket calls.
-- `src/proxy.ts` sends signed-out visitors from `/dashboard/*` to `/login?next=…` (and signed-in ones away
-  from `/login` / `/signup`). `AuthProvider` then verifies the session with the backend, refreshes the access
-  token a minute before it expires, and returns to `/login` when the session ends.
-- Mutating auth routes reject other origins (plus `SameSite=Lax` cookies). `?next=` only accepts same-site paths.
-- Reset emails go through the backend mailer. Locally (`MAIL_BACKEND=console`) they aren't delivered;
-  configure SMTP (for example a local Mailpit) to receive them.
+Large sites (Google, Amazon, …) often show CAPTCHAs to automated browsers. Tendril does **not** try to
+bypass them: the agent stops and asks you to take control.
 
-## Routes
+## How it works
 
-| Route | Page |
-| --- | --- |
-| `/login` · `/signup` · `/forgot-password` · `/reset-password` | Accounts (see above) |
-| `/dashboard` | Overview: stats, charts, recent runs, sessions, activity |
-| `/dashboard/agents` · `/new` · `/[id]` · `/[id]/edit` | Agent list, 5-step agent builder, agent details |
-| `/dashboard/tasks` · `/new` | Task manager and task creation |
-| `/dashboard/sessions` · `/[id]` | Browser sessions and the live monitoring view |
-| `/dashboard/workflows` | Multi-agent workflows with pipeline previews |
-| `/dashboard/integrations` · `/api-keys` | LLM providers and credential management |
-| `/dashboard/history` · `/[id]` | Execution history and run details |
-| `/dashboard/analytics` | Usage & analytics |
-| `/dashboard/chat` | Chat with agents, with their live browser alongside |
-| `/dashboard/settings/*` | General, profile, team, notifications, security (agent safety, password), usage limits |
-
-## Architecture
-
-```
-src/
-  app/                 Routes (server components export metadata, render client views)
-    api/auth/          Sign-in route handlers (keep the refresh token in an httpOnly cookie)
-  components/
-    ui/                shadcn/ui primitives
-    auth/              Login/sign-up forms, AuthProvider (session, workspace, token refresh)
-    chat/              Chat, live browser (noVNC), run steps, approvals
-    layout/            Sidebar, top bar, command palette, notifications
-    shared/            Status badges, page header, empty/error states, screenshot images
-    <domain>/          Feature components (agents, tasks, sessions, history, settings, ...)
-  hooks/api/           TanStack Query hooks per domain (call `api`)
-  hooks/backend/       Chat, run event stream (WebSocket) and live-view hooks
-  hooks/use-realtime-sync.ts   Workspace event stream -> query invalidation
-  lib/
-    api/               `api`: the UI's data interface (types.ts), implemented against FastAPI (backend.ts)
-    backend/           Authenticated fetch client, session bridge, backend response types
-    catalog.ts         Provider display names, tool descriptions (models come from the backend)
-  stores/              Zustand UI state (sidebar, view mode, selected workspace)
-  types/               Domain types used by the UI
+```mermaid
+flowchart LR
+    U[You, in the browser] -->|HTTPS + WebSocket| W[Web app<br/>Next.js]
+    U -->|REST, events, live view| N[nginx]
+    W -->|sign-in| N
+    N --> A[API<br/>FastAPI]
+    A --> P[(Postgres)]
+    A --> R[(Redis)]
+    R --> K[Workers<br/>Celery + LangGraph]
+    K -->|LLM calls with your key| L[OpenAI / Anthropic /<br/>Gemini / Ollama ...]
+    K -->|MCP| B[Browser container<br/>Playwright + noVNC]
+    B -->|only route out| E[Egress proxy] --> I((Internet))
+    N -->|single-use token| V[Live-view proxy] --> B
 ```
 
-### How data flows
+- The **web app** (`/`) is Next.js. It only renders and calls the API; it never runs browsers.
+- The **API** (`backend/app`) handles auth, workspaces, agents, tasks, credentials and run history, and
+  streams run events over WebSockets.
+- **Workers** run each task as a LangGraph agent loop. The model picks browser tools; the worker runs them
+  through Playwright MCP in a **fresh container per run**. Sensitive steps pause and wait for a person.
+- **Browsers** have no published ports and no direct internet. Traffic goes through a Squid proxy that
+  refuses private and metadata addresses. The live view uses short-lived single-use tokens.
 
-- `src/lib/api/backend.ts` calls the FastAPI endpoints and maps responses into `src/types`. Nothing is
-  invented: values the backend doesn't have are shown as empty or "—".
-- Requests go from the browser straight to the API with the user's 15-minute access token and the selected
-  workspace (`X-Workspace-Id`). An expired token is refreshed once and the request retried.
-- Live updates: `useRealtimeSync` subscribes to `/ws/workspace` (run lifecycle events) and refreshes the
-  affected queries. Chat and the session monitor stream one run's events from `/ws/executions/{id}`.
-- The live browser is the agent's real Chromium, streamed with noVNC through the backend's authenticated
-  live-view proxy (single-use tokens). "Take control" switches to the interactive stream.
-- Notifications are derived from real runs (waiting for approval, failed in the last 7 days), filtered by
-  the workspace's notification settings. Read/unread state is remembered per browser.
+More detail: [backend architecture](backend/BACKEND_ARCHITECTURE.md) ·
+[API reference](backend/API_CONTRACT.md) · [frontend guide](docs/FRONTEND.md).
 
-### Not available (and not shown)
+## Repository layout
 
-Billing, two-factor auth, IP allowlists and email notifications have no backend, so they aren't in the UI.
-The monthly token budget is stored and shown against usage, but not enforced yet.
+```
+src/              Next.js web app (TypeScript)
+backend/          FastAPI API, Celery workers, LangGraph orchestration, Alembic migrations, tests
+infrastructure/   Docker Compose stack, nginx, browser image, egress proxy, live-view proxy
+docs/             Guides
+setup.sh/.ps1     One-step local setup
+```
+
+## Configuration
+
+All settings live in `infrastructure/.env`; [`.env.example`](infrastructure/.env.example) describes each
+one. The ones you're most likely to change:
+
+| Setting | Default | Purpose |
+| --- | --- | --- |
+| `WEB_PORT` / `HTTP_PORT` | `3000` / `8080` | Published ports for the web app and the API |
+| `PUBLIC_APP_URL`, `CORS_ORIGINS` | `http://localhost:3000` | Where the web app is served |
+| `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_WS_URL`, `LIVE_VIEW_PUBLIC_BASE` | `localhost:8080` URLs | API URLs as seen from users' browsers (rebuild `web` after changing) |
+| `WORKER_CONCURRENCY` | `4` | Simultaneous runs per worker (each run uses about 2 GB of RAM) |
+| `MAIL_BACKEND`, `SMTP_*` | `console` | Email for password resets and invitations |
+| `STORAGE_BACKEND` | `local` | `minio` for S3-compatible screenshot and file storage |
+
+To serve Tendril on a real domain, put it behind HTTPS and set the URLs above plus `COOKIE_SECURE=true`.
+See [production notes](backend/README.md#production-deployment-notes).
+
+## Development
+
+The web app and the API can run outside Docker, with hot reload. See **[CONTRIBUTING.md](CONTRIBUTING.md)**
+for the setup, tests and conventions.
+
+```bash
+npm install && npm run dev                    # web app on :3000 (needs .env.local, see .env.example)
+cd backend && python -m pytest -q             # backend tests: real Postgres and Redis, fake LLM, no paid APIs
+```
+
+## Project status
+
+Tendril is young (v0.1). It works end to end, but expect rough edges and breaking changes. Known gaps:
+
+- No recurring schedules, billing, two-factor authentication, SSO or email notifications yet.
+- The monthly token budget is shown against usage but not enforced.
+- Agent quality depends heavily on the model. Small local models often struggle with multi-step browsing.
+- Browsers run as Docker containers on the same host. For untrusted multi-tenant use, run them on a
+  separate Docker host (see the production notes).
+
+Ideas and help are welcome. Check the [issues](https://github.com/whereisnitish/tendril/issues) or open one.
+
+## Responsible use
+
+Tendril drives a real browser with your accounts and your key. Respect websites' terms of service and
+`robots.txt`, don't use it for spam, credential stuffing or scraping personal data, and review what your
+agents are allowed to do (**Settings → Security**). Tendril doesn't bypass CAPTCHAs or other anti-bot
+measures.
+
+## Contributing
+
+Bug reports, fixes, docs and features are all welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first, and
+please follow the [Code of Conduct](CODE_OF_CONDUCT.md). Report security issues privately as described in
+[SECURITY.md](SECURITY.md), not as public issues.
+
+## License
+
+[Apache License 2.0](LICENSE).
+
+## Acknowledgements
+
+Built on [Next.js](https://nextjs.org), [shadcn/ui](https://ui.shadcn.com), [FastAPI](https://fastapi.tiangolo.com),
+[LangGraph](https://github.com/langchain-ai/langgraph), [LiteLLM](https://github.com/BerriAI/litellm),
+[Playwright MCP](https://github.com/microsoft/playwright-mcp), [noVNC](https://novnc.com) and
+[mcp-playwright-novnc](https://github.com/xtr-dev/mcp-playwright-novnc).

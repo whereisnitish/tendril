@@ -22,7 +22,7 @@ async def _run(execution_id: uuid.UUID, worker_id: str) -> str:
         await get_engine(True).dispose()
 
 
-@celery_app.task(name="agentline.run_execution", bind=True, acks_late=True, ignore_result=True)
+@celery_app.task(name="tendril.run_execution", bind=True, acks_late=True, ignore_result=True)
 def run_execution_task(self, execution_id: str) -> str:  # noqa: ANN001
     worker_id = f"{self.request.hostname}:{self.request.id}"
     try:

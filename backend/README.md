@@ -1,4 +1,4 @@
-# Agentline backend
+# Tendril backend
 
 FastAPI + Celery + LangGraph backend for a multi-tenant browser automation platform. Users create AI
 agents, bring their own LLM keys, and run browser tasks in isolated Playwright MCP + noVNC containers
@@ -13,22 +13,24 @@ that they can watch and control live.
 Requirements: Docker Engine 24+ with Compose v2, Linux containers. About 2 GB RAM per concurrent browser.
 
 ```bash
+bash setup.sh               # from the repo root (Windows: .\setup.ps1): writes infrastructure/.env, builds, starts
+# or by hand:
 cd infrastructure
 cp .env.example .env
 docker compose run --rm --no-deps api python scripts/generate_key.py   # paste the output into .env
-docker compose build        # API/worker image, browser image, egress proxy
-docker compose up -d        # migrations run automatically (service "migrate")
+docker compose up -d --build   # migrations run automatically (service "migrate")
 curl http://localhost:8080/api/v1/health/ready
 ```
 
 | URL | What |
 | --- | --- |
+| `http://localhost:3000` | Web app (service `web`) |
 | `http://localhost:8080/api/v1` | REST API |
 | `http://localhost:8080/api/v1/docs` | OpenAPI UI |
 | `ws://localhost:8080/api/v1/ws/...` | Execution / workspace event streams |
 | `ws://localhost:8080/live/...` | noVNC live view (authenticated, via `POST /browser-sessions/{id}/live-view`) |
 
-Services: `api`, `worker` (executions + workflows), `maintenance` (periodic jobs), `scheduler` (Celery
+Services: `web` (Next.js), `api`, `worker` (executions + workflows), `maintenance` (periodic jobs), `scheduler` (Celery
 beat), `postgres`, `redis`, `nginx`, `live-proxy` (noVNC gateway), `egress-proxy` (Squid; the browsers'
 only route to the internet), `docker-proxy` (filtered Docker API), `browser-image` (build-only), and
 optional `minio` (`--profile minio`).
@@ -36,33 +38,22 @@ optional `minio` (`--profile minio`).
 Scale workers with `docker compose up -d --scale worker=3`. Each worker process runs
 `WORKER_CONCURRENCY` executions; each execution gets its own browser container.
 
-### Connect the frontend
+### The web app
 
-The Next.js app (repo root) has no mock data: it needs this API. In its `.env.local`, set
-`BACKEND_API_URL` and `NEXT_PUBLIC_API_BASE_URL` to `http://localhost:8080/api/v1` and `NEXT_PUBLIC_WS_URL`
-to `ws://localhost:8080/api/v1/ws`. Add its origin to `CORS_ORIGINS`, and point `PUBLIC_APP_URL` (used in
-password-reset links) at it. Sign-in requests come from the Next.js server, so the per-IP auth rate limit
-(`RATE_LIMIT_AUTH_PER_MINUTE`) sees that server's address; in production run both behind the same nginx,
-or raise the limit for that address. Everything else is called from the browser directly.
+The `web` service builds the Next.js app from the repo root. Its browser-facing URLs
+(`NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_WS_URL`) are compiled in, so rebuild it after changing them
+(`docker compose up -d --build web`). To run the web app outside Docker instead, see
+[CONTRIBUTING.md](../CONTRIBUTING.md): set the three URLs in `.env.local`, add its origin to `CORS_ORIGINS`,
+and point `PUBLIC_APP_URL` (used in password-reset links) at it.
+
+Sign-in requests come from the web app's server, so the per-IP auth rate limit
+(`RATE_LIMIT_AUTH_PER_MINUTE`) sees that server's address. Everything else is called from the user's
+browser directly.
 
 ## Local development (API outside Docker)
 
-```bash
-cd backend
-py -3.13 -m venv .venv && .venv/Scripts/pip install -r requirements.txt     # or python3 -m venv on Linux/macOS
-docker run -d --name agentline-dev-pg -e POSTGRES_USER=agentline -e POSTGRES_PASSWORD=agentline -e POSTGRES_DB=agentline -p 127.0.0.1:55432:5432 postgres:17-alpine
-docker run -d --name agentline-dev-redis -p 127.0.0.1:56379:6379 redis:7.4-alpine
-cat > .env <<'EOF'
-ENVIRONMENT=development
-DATABASE_URL=postgresql+asyncpg://agentline:agentline@127.0.0.1:55432/agentline
-REDIS_URL=redis://127.0.0.1:56379/0
-CREDENTIAL_ENCRYPTION_KEYS=<python scripts/generate_key.py>
-EOF
-.venv/Scripts/alembic upgrade head
-.venv/Scripts/uvicorn app.main:app --reload
-```
-
-Agent runs need the worker on the browser network, so run the worker via Compose even in development.
+See [CONTRIBUTING.md](../CONTRIBUTING.md#backend-outside-docker-for-api-work). Agent runs need the worker
+on the browser network, so run the worker via Compose even in development.
 
 ## Database migrations
 
@@ -80,10 +71,10 @@ The initial migration also seeds the LLM provider catalog (`llm_providers`).
 
 ```bash
 cd backend
-.venv/Scripts/python -m pytest -q          # unit + integration (real Postgres/Redis, fake LLM, fake browser)
+python -m pytest -q          # unit + integration (real Postgres/Redis, fake LLM, fake browser)
 ```
 
-- Integration tests use `TEST_DATABASE_URL` (default `…127.0.0.1:55432/agentline_test`, created and
+- Integration tests use `TEST_DATABASE_URL` (default `…127.0.0.1:55432/tendril_test`, created and
   migrated automatically) and `TEST_REDIS_URL` (default DB 15).
 - No test calls a paid API: a scripted fake LLM is installed for every test.
 - Real browser runtime (Docker + MCP), run inside the worker so it sees the browser network:
@@ -91,7 +82,7 @@ cd backend
   ```bash
   cd infrastructure
   docker compose run --rm -v "$PWD/../backend/tests:/app/tests" -v "$PWD/../backend/pytest.ini:/app/pytest.ini" \
-    -e RUN_BROWSER_TESTS=1 -e TEST_DATABASE_URL=postgresql+asyncpg://USER:PASS@postgres:5432/agentline_test \
+    -e RUN_BROWSER_TESTS=1 -e TEST_DATABASE_URL=postgresql+asyncpg://USER:PASS@postgres:5432/tendril_test \
     -e TEST_REDIS_URL=redis://redis:6379/15 worker pytest -q tests/test_browser_runtime.py
   docker compose exec worker python scripts/browser_smoke.py    # quick isolation/lifecycle check
   ```

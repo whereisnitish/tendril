@@ -2,7 +2,7 @@
 network, so run it inside the worker container:
 
     docker compose run --rm -v "$PWD/../backend/tests:/app/tests" \
-      -e RUN_BROWSER_TESTS=1 -e TEST_DATABASE_URL=postgresql+asyncpg://USER:PASS@postgres:5432/agentline_test \
+      -e RUN_BROWSER_TESTS=1 -e TEST_DATABASE_URL=postgresql+asyncpg://USER:PASS@postgres:5432/tendril_test \
       -e TEST_REDIS_URL=redis://redis:6379/15 worker pytest -m browser
 """
 

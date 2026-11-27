@@ -16,7 +16,7 @@ class Settings(BaseSettings):
 
     # --- General ---------------------------------------------------------
     environment: Literal["development", "test", "production"] = "development"
-    app_name: str = "Agentline API"
+    app_name: str = "Tendril API"
     api_v1_prefix: str = "/api/v1"
     public_app_url: str = "http://localhost:3000"
     log_level: str = "INFO"
@@ -40,7 +40,7 @@ class Settings(BaseSettings):
     rate_limit_default_per_minute: int = 240
 
     # --- Data stores -----------------------------------------------------
-    database_url: str = "postgresql+asyncpg://agentline:agentline@localhost:5432/agentline"
+    database_url: str = "postgresql+asyncpg://tendril:tendril@localhost:5432/tendril"
     database_pool_size: int = 10
     redis_url: str = "redis://localhost:6379/0"
     celery_broker_url: str | None = None
@@ -52,7 +52,7 @@ class Settings(BaseSettings):
     minio_endpoint: str = "minio:9000"
     minio_access_key: str = ""
     minio_secret_key: str = ""
-    minio_bucket: str = "agentline-artifacts"
+    minio_bucket: str = "tendril-artifacts"
     minio_secure: bool = False
     artifact_url_ttl_seconds: int = 300
     max_artifact_bytes: int = 25 * 1024 * 1024
@@ -63,8 +63,8 @@ class Settings(BaseSettings):
     browser_static_mcp_url: str = "http://localhost:3080/mcp"
     browser_static_novnc_url: str = "http://localhost:6080"
     docker_host: str = "unix:///var/run/docker.sock"
-    browser_image: str = "agentline/browser:latest"
-    browser_network: str = "agentline_browser"
+    browser_image: str = "tendril/browser:latest"
+    browser_network: str = "tendril_browser"
     browser_mem_limit: str = "2g"
     browser_cpus: float = 1.5
     browser_pids_limit: int = 512
@@ -92,7 +92,7 @@ class Settings(BaseSettings):
     smtp_port: int = 587
     smtp_username: str = ""
     smtp_password: str = ""
-    smtp_from: str = "no-reply@agentline.local"
+    smtp_from: str = "no-reply@tendril.local"
 
     @field_validator("cors_origins", "credential_encryption_keys", mode="before")
     @classmethod

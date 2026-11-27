@@ -1,4 +1,4 @@
-import { MousePointerClick } from "lucide-react";
+import { Sprout } from "lucide-react";
 import Link from "next/link";
 import { APP_NAME } from "@/lib/config";
 
@@ -13,7 +13,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
       <header className="relative px-4 py-5 sm:px-8">
         <Link href="/" className="inline-flex items-center gap-2 rounded-md text-sm font-semibold outline-none focus-visible:ring-2 focus-visible:ring-ring">
           <span className="flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-violet-700 text-primary-foreground">
-            <MousePointerClick className="size-4" />
+            <Sprout className="size-4" />
           </span>
           {APP_NAME}
         </Link>

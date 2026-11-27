@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.exceptions import ConflictError, NotFoundError, ValidationFailedError
 from app.core.permissions import Action
 from app.core.security import now_utc
-from app.db.enums import AgentStatus, BrowserSessionStatus, ExecutionStatus, ExecutionTrigger, TERMINAL_EXECUTION_STATUSES
+from app.db.enums import TERMINAL_EXECUTION_STATUSES, AgentStatus, BrowserSessionStatus, ExecutionStatus, ExecutionTrigger
 from app.db.models import Agent, BrowserSession, Execution, ExecutionArtifact, ExecutionEvent, ExecutionLog, Task
 from app.schemas.common import Page, PageParams
 from app.schemas.executions import (

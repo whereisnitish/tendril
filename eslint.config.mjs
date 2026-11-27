@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Python backend (its virtualenv contains third-party bundled JS).
+    "backend/**",
   ]),
 ]);
 

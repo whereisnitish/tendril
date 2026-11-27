@@ -16,7 +16,15 @@ from app.core.permissions import Action
 from app.core.security import now_utc
 from app.db.enums import CredentialStatus
 from app.db.models import Agent, LLMCredential, LLMProvider
-from app.schemas.llm import CredentialCreate, CredentialOut, CredentialTestResult, CredentialUpdate, IntegrationOut, ModelInfo, ProviderOut
+from app.schemas.llm import (
+    CredentialCreate,
+    CredentialOut,
+    CredentialTestResult,
+    CredentialUpdate,
+    IntegrationOut,
+    ModelInfo,
+    ProviderOut,
+)
 from app.services.context import WorkspaceContext
 from app.services.llm.client import get_llm_client
 from app.services.llm.resolver import resolve_for_credential

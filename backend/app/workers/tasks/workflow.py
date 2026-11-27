@@ -20,7 +20,7 @@ async def _run(run_id: uuid.UUID) -> str:
         await get_engine(True).dispose()
 
 
-@celery_app.task(name="agentline.run_workflow", bind=True, acks_late=True, ignore_result=True)
+@celery_app.task(name="tendril.run_workflow", bind=True, acks_late=True, ignore_result=True)
 def run_workflow_task(self, workflow_execution_id: str) -> str:  # noqa: ANN001
     try:
         return asyncio.run(_run(uuid.UUID(workflow_execution_id)))

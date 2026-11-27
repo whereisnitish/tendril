@@ -7,7 +7,14 @@ from fastapi import APIRouter, Depends, Header, Response, status
 
 from app.api.deps import DB, Ctx, RedisDep
 from app.schemas.common import Page, PageParams
-from app.schemas.workflows import WorkflowCreate, WorkflowExecutionOut, WorkflowListQuery, WorkflowOut, WorkflowRunRequest, WorkflowUpdate
+from app.schemas.workflows import (
+    WorkflowCreate,
+    WorkflowExecutionOut,
+    WorkflowListQuery,
+    WorkflowOut,
+    WorkflowRunRequest,
+    WorkflowUpdate,
+)
 from app.services.workflows import service
 
 router = APIRouter(prefix="/workflows", tags=["workflows"])

@@ -21,11 +21,11 @@ from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
 
-LABEL_MANAGED = "agentline.managed"
-LABEL_SESSION = "agentline.session_id"
-LABEL_WORKSPACE = "agentline.workspace_id"
-LABEL_EXECUTION = "agentline.execution_id"
-LABEL_CREATED = "agentline.created_at"
+LABEL_MANAGED = "tendril.managed"
+LABEL_SESSION = "tendril.session_id"
+LABEL_WORKSPACE = "tendril.workspace_id"
+LABEL_EXECUTION = "tendril.execution_id"
+LABEL_CREATED = "tendril.created_at"
 
 MCP_PORT = 3080
 VIEW_PORT = 6080
@@ -50,7 +50,7 @@ class Provisioner(ABC):
 
 
 def container_name(config: BrowserLaunchConfig) -> str:
-    return f"agentline-browser-{config.session_id.hex[:24]}"
+    return f"tendril-browser-{config.session_id.hex[:24]}"
 
 
 class DockerProvisioner(Provisioner):
@@ -80,7 +80,7 @@ class DockerProvisioner(Provisioner):
         profile_volume = None
         if config.profile_key:
             # Named volume only (no host paths). One per workspace+agent.
-            profile_volume = f"agentline-profile-{config.profile_key}"
+            profile_volume = f"tendril-profile-{config.profile_key}"
             mounts.append(Mount(target="/profile", source=profile_volume, type="volume"))
         container = self.client.containers.run(
             s.browser_image,

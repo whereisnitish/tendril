@@ -51,7 +51,7 @@ export function LoginForm() {
 
   return (
     <>
-      <AuthHeader title="Sign in to Agentline" description="Welcome back. Enter your details to continue." />
+      <AuthHeader title="Sign in to Tendril" description="Welcome back. Enter your details to continue." />
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {params.get("reset") === "1" && !formError && <FormAlert tone="success">Your password was updated. Sign in with the new one.</FormAlert>}
         {formError && <FormAlert>{formError}</FormAlert>}
@@ -78,7 +78,7 @@ export function LoginForm() {
         </Button>
       </form>
       <p className="mt-6 text-center text-sm text-muted-foreground">
-        New to Agentline?{" "}
+        New to Tendril?{" "}
         <Link href={next === "/dashboard" ? "/signup" : `/signup?next=${encodeURIComponent(next)}`} className="font-medium text-foreground underline-offset-4 hover:underline">
           Create an account
         </Link>
