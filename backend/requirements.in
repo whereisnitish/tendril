@@ -1,0 +1,44 @@
+# Top-level dependencies. The fully pinned set is in requirements.txt
+# (generated with: pip install -r requirements.in && pip freeze > requirements.txt).
+# LiteLLM is pinned exactly: releases 1.82.7 / 1.82.8 were compromised on PyPI
+# (March 2026). Review changelogs before bumping.
+
+# API
+fastapi==0.165.0
+uvicorn[standard]>=0.38
+pydantic>=2.12
+pydantic-settings>=2.11
+email-validator>=2.3
+
+# Database
+sqlalchemy[asyncio]==2.1.9
+asyncpg>=0.31
+alembic>=1.17
+
+# Redis / workers
+redis>=6.4
+celery[redis]==5.7.0
+
+# Security
+argon2-cffi>=25.1
+pyjwt>=2.10
+cryptography>=46
+
+# AI / orchestration
+langgraph==1.2.24
+litellm==1.111.0
+
+# Browser runtime
+mcp==2.3.0
+docker>=7.1
+httpx>=0.28
+websockets>=15
+
+# Storage
+minio>=7.2
+jsonschema>=4.25
+
+# Tests / dev
+pytest>=8.4
+pytest-asyncio>=1.2
+ruff>=0.14

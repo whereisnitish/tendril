@@ -1,0 +1,197 @@
+# Agentline backend stack. Run from this directory:
+#   cp .env.example .env                 # then fill in the secrets
+#   docker compose build                 # also builds the browser image
+#   docker compose up -d
+# Public entry point: http://localhost:${HTTP_PORT:-8080}  (API under /api/v1, live view under /live)
+#
+# Networks:
+#   backend    api, workers, postgres, redis, minio, nginx, live-proxy
+#   browser    INTERNAL (no internet): browser containers, workers (MCP), live-proxy (noVNC), egress-proxy
+#   egress     egress-proxy's route to the internet (the only one browsers get)
+#   docker-api INTERNAL: workers ↔ docker-proxy (filtered Docker API)
+
+name: agentline
+
+x-backend: &backend
+  build:
+    context: ../backend
+  image: agentline/backend:latest
+  env_file: .env
+  environment: &backend-env
+    DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+    REDIS_URL: redis://redis:6379/0
+    ARTIFACTS_DIR: /data/artifacts
+  volumes:
+    - artifacts:/data/artifacts
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      retries: 20
+    networks: [backend]
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+    networks: [backend]
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      postgres: { condition: service_healthy }
+    networks: [backend]
+
+  api:
+    <<: *backend
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:8000/api/v1/health/ready"]
+      interval: 10s
+      retries: 10
+    networks: [backend]
+
+  # Agent executions and workflows (long-running jobs). Talks MCP to browser
+  # containers and manages them through the filtered Docker API.
+  worker:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "executions,workflows", "-c", "${WORKER_CONCURRENCY:-4}", "--loglevel", "INFO", "-n", "worker@%h"]
+    environment:
+      <<: *backend-env
+      DOCKER_HOST: tcp://docker-proxy:2375
+    stop_grace_period: 60s
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+      docker-proxy: { condition: service_started }
+      egress-proxy: { condition: service_started }
+      browser-image: { condition: service_completed_successfully }
+    networks: [backend, browser, docker-api]
+
+  # Short periodic jobs, isolated from long executions.
+  maintenance:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app", "worker", "-Q", "maintenance", "-c", "2", "--loglevel", "INFO", "-n", "maintenance@%h"]
+    environment:
+      <<: *backend-env
+      DOCKER_HOST: tcp://docker-proxy:2375
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    networks: [backend, docker-api]
+
+  scheduler:
+    <<: *backend
+    command: ["celery", "-A", "app.workers.celery_app", "beat", "--loglevel", "INFO", "--schedule", "/tmp/celerybeat-schedule"]
+    volumes: []
+    depends_on:
+      redis: { condition: service_healthy }
+    networks: [backend]
+
+  # Filtered Docker API: containers only (create/inspect/archive/remove). No exec,
+  # images, volumes, networks, swarm, build or system endpoints.
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:v0.4.1
+    environment:
+      CONTAINERS: 1
+      POST: 1
+      EVENTS: 0
+      PING: 1
+      VERSION: 1
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [docker-api]
+    restart: unless-stopped
+
+  # Builds agentline/browser:latest (started per execution by the worker, never run here).
+  browser-image:
+    build:
+      context: ./browser
+    image: ${BROWSER_IMAGE:-agentline/browser:latest}
+    entrypoint: ["/bin/true"]
+    restart: "no"
+    network_mode: none
+
+  # The only route from browser containers to the internet. Refuses private,
+  # loopback, link-local, metadata and CGNAT destinations after DNS resolution.
+  egress-proxy:
+    build:
+      context: ./egress-proxy
+    image: agentline/egress-proxy:latest
+    networks:
+      egress: {}
+      browser:
+        aliases: [egress-proxy]
+    restart: unless-stopped
+
+  # Authenticated noVNC gateway (auth_request → API, single-use tokens).
+  live-proxy:
+    image: nginx:1.29-alpine
+    volumes:
+      - ./live-proxy/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api: { condition: service_healthy }
+    networks: [backend, browser]
+    restart: unless-stopped
+
+  nginx:
+    image: nginx:1.29-alpine
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      api: { condition: service_healthy }
+      live-proxy: { condition: service_started }
+    networks: [backend]
+    restart: unless-stopped
+
+  # Optional S3-compatible artifact storage: `docker compose --profile minio up -d`
+  # and set STORAGE_BACKEND=minio plus MINIO_* in .env.
+  minio:
+    image: minio/minio:RELEASE.2025-09-07T16-13-09Z
+    profiles: ["minio"]
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY}
+    volumes:
+      - minio:/data
+    networks: [backend]
+    restart: unless-stopped
+
+networks:
+  backend: {}
+  browser:
+    name: agentline_browser
+    internal: true
+  egress: {}
+  docker-api:
+    internal: true
+
+volumes:
+  postgres: {}
+  redis: {}
+  artifacts: {}
+  minio: {}
