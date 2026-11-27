@@ -68,8 +68,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate the stack definition
-        working-directory: infrastructure
-        run: docker compose --env-file .env.example config --quiet
+      # A fresh clone has no infrastructure/.env (it holds secrets and is never committed),
+      # so create it exactly as a new user would, then validate the stack against it.
       - name: Setup script creates a valid .env
         run: bash setup.sh --no-start && grep -q '^CREDENTIAL_ENCRYPTION_KEYS=.\+' infrastructure/.env
+      - name: Validate the stack definition
+        working-directory: infrastructure
+        run: docker compose config --quiet
