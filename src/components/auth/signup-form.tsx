@@ -84,7 +84,7 @@ export function SignupForm() {
           {(a) => <Input {...a} {...register("fullName")} autoComplete="name" autoFocus className="h-9" placeholder="Ada Lovelace" />}
         </Field>
 
-        <Field label="Work email" error={errors.email?.message}>
+        <Field label="Email" error={errors.email?.message}>
           {(a) => <Input {...a} {...register("email")} type="email" autoComplete="email" inputMode="email" className="h-9" placeholder="you@company.com" />}
         </Field>
         {emailTaken && (
