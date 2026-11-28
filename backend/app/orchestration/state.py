@@ -31,6 +31,10 @@ class AgentState(TypedDict, total=False):
     awaiting: dict[str, Any] | None
     #: Guard routing result for the current call: "act" | "human" | "next"
     route: str
+    #: The model wrote tool calls / tool results as text since its last real browser action.
+    fabricated: bool
+    #: finish_task calls rejected because the claimed work never happened.
+    finish_rejections: int
 
 
 def initial_state() -> AgentState:
@@ -51,6 +55,8 @@ def initial_state() -> AgentState:
         recent_actions=[],
         awaiting=None,
         route="next",
+        fabricated=False,
+        finish_rejections=0,
     )
 
 

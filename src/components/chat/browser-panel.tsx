@@ -232,6 +232,23 @@ export function BrowserPanel({ executionId, run, agentName, kept, conversationId
             </p>
           </div>
         )}
+        {/* View-only screen: offer control right where people try to click. */}
+        {live && ((idle && !idleControl) || (active && !run?.takeover && status !== "queued")) && (
+          <div className="absolute inset-x-0 bottom-0 flex justify-center p-3">
+            <Button
+              size="sm"
+              className="shadow-lg"
+              disabled={idle ? keptAction.isPending : control.isPending}
+              onClick={() =>
+                idle
+                  ? keptDo("take-control", "You're in control: click and type in the browser")
+                  : send("takeover", "Taking control: the agent waits until you hand it back")
+              }
+            >
+              <Hand /> Take control to click and type
+            </Button>
+          </div>
+        )}
         {(run?.takeover && active) || idleControl ? (
           <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-center p-2">
             <span className="flex items-center gap-1.5 rounded-full bg-warning/90 px-3 py-1 text-xs font-medium text-black shadow">
@@ -243,7 +260,8 @@ export function BrowserPanel({ executionId, run, agentName, kept, conversationId
       </div>
       {idle && (
         <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
-          Kept open for your next message. It closes after 10 minutes without activity, or when you leave this page.
+          Kept open for your next message. Take control to sign in yourself (no need to share passwords in chat). Closes after
+          10 minutes without activity, or when you leave this page.
         </p>
       )}
     </section>

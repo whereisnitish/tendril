@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from app.db.enums import LogLevel
@@ -12,6 +13,28 @@ from app.websocket.events import EventType
 
 MAX_NO_TOOL_TURNS = 3
 NUDGE = "You must respond by calling one of the available tools. If the task is complete, call finish_task."
+
+# Some models write tool calls (and even invent their results) as plain text instead of calling
+# tools. Nothing runs in that case, so the model must be told, or it reports work it never did.
+_TEXT_TOOL_CALL = re.compile(r"\b(?:browser_[a-z_]+|finish_task|request_human_help)\s*\(|\"name\"\s*:\s*\"browser_[a-z_]+\"", re.I)
+_FAKE_RESULT = re.compile(r"<untrusted_page_content|###\s*Page state|-\s*Page URL:", re.I)
+
+
+def fabricated_text(content: str | None) -> int | None:
+    """Where a text-only tool call or an invented tool result starts in `content`, if anywhere."""
+    if not content:
+        return None
+    hits = [m.start() for m in (_TEXT_TOOL_CALL.search(content), _FAKE_RESULT.search(content)) if m]
+    return min(hits) if hits else None
+
+
+def fabrication_notice(current_url: str | None) -> str:
+    where = current_url or "about:blank"
+    return (
+        "Nothing happened: you wrote a tool call as text instead of calling the tool, and any page content you "
+        f"wrote yourself is not real. The browser is actually on {where}. Call the tool now through the "
+        "tool-calling interface, and only report what tool results show."
+    )
 
 
 def _limit_error(state: AgentState, rc: RunContext) -> dict[str, Any] | None:
@@ -47,11 +70,20 @@ async def think(state: AgentState, rc: RunContext) -> dict[str, Any]:
     usage = add_usage(state["usage"], response.input_tokens, response.output_tokens, response.cost_usd)
     messages = [*state["messages"], response.message]
 
-    if response.content:
+    fake_at = None if response.tool_calls else fabricated_text(response.content)
+    if fake_at is not None:
+        # Keep the model's reasoning, drop the invented call/result so it can't be read back as fact.
+        kept_text = (response.content or "")[:fake_at].rstrip(" \n[`(") or "(tool call written as text)"
+        messages[-1] = {**response.message, "content": kept_text}
+        await rc.log("The model wrote a tool call as text instead of calling the tool; nothing ran", LogLevel.WARNING, "system")
+        await rc.emit(EventType.AGENT_THINKING, {"step": step, "thought": kept_text[:2000]})
+    elif response.content:
         await rc.log(response.content[:4000], LogLevel.INFO, "agent")
         await rc.emit(EventType.AGENT_THINKING, {"step": step, "thought": response.content[:2000]})
 
     updates: dict[str, Any] = {"step": step, "usage": usage}
+    if fake_at is not None:
+        updates["fabricated"] = True
     if response.tool_calls:
         updates |= {
             "messages": messages,
@@ -65,6 +97,7 @@ async def think(state: AgentState, rc: RunContext) -> dict[str, Any]:
             await rc.emit(EventType.AGENT_ERROR, error)
             updates |= {"messages": messages, "error": error}
         else:
-            updates |= {"messages": [*messages, {"role": "user", "content": NUDGE}], "pending_calls": [], "no_tool_turns": misses}
+            nudge = fabrication_notice(state.get("current_url")) if fake_at is not None else NUDGE
+            updates |= {"messages": [*messages, {"role": "user", "content": nudge}], "pending_calls": [], "no_tool_turns": misses}
     await rc.persist({**state, **updates}, current_action="thinking")  # type: ignore[typeddict-item]
     return updates

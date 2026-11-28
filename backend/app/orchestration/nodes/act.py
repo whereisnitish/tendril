@@ -140,6 +140,7 @@ async def act(state: AgentState, rc: RunContext) -> dict[str, Any]:
         "page_title": page_title,
         "tool_history": history[-200:],
         "browser_actions": state["browser_actions"] + 1,
+        "fabricated": False,  # a real action happened since any text-only "calls"
     }
 
     # Loop detection: the same action over and over is not progress.

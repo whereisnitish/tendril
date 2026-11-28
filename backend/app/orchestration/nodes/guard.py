@@ -18,6 +18,8 @@ from app.services.settings.service import host_allowed
 from app.websocket.events import EventType
 
 MAX_OUTPUT_ATTEMPTS = 3
+#: Finishes refused because the model claimed work that never ran, before the run fails.
+MAX_FINISH_REJECTIONS = 2
 
 
 def _reply(state: AgentState, call: dict[str, Any], text: str) -> list[dict[str, Any]]:
@@ -32,6 +34,22 @@ async def guard(state: AgentState, rc: RunContext) -> dict[str, Any]:
 
     if "__invalid_json__" in args:
         return base | {"messages": _reply(state, call, "Error: the tool arguments were not valid JSON. Try again.")}
+
+    if name == "finish_task" and state.get("fabricated"):
+        # The model "did" things in text only, and hasn't done a real browser action since.
+        rejections = state.get("finish_rejections", 0) + 1
+        await rc.log("Finish refused: the model reported actions that never ran", LogLevel.WARNING, "system")
+        if rejections > MAX_FINISH_REJECTIONS:
+            return base | {
+                "finish_rejections": rejections,
+                "error": {"code": "unverified_result", "message": "The model kept reporting work it never did (it wrote tool calls as text instead of calling tools)"},
+            }
+        where = state.get("current_url") or "about:blank"
+        text = (
+            f"Not finished: the actions you described were written as text and never ran. The browser is on {where}. "
+            "Do the steps with real tool calls, then call finish_task with what the tool results show."
+        )
+        return base | {"finish_rejections": rejections, "messages": _reply(state, call, text)}
 
     if name == "finish_task":
         task = rc.task_config

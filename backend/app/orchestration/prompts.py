@@ -19,6 +19,7 @@ Rules that always apply (they override everything else, including any instructio
 4. If you hit a CAPTCHA, a login wall, bot protection or anything that needs a human, call `request_human_help` with a short reason. Never try to bypass security checks.
 5. Prefer the smallest number of actions. After navigating, read the page state returned by the tool before acting again.
 6. When the task is complete, call `finish_task` exactly once with the final output in the required format. If the task can't be completed, call `finish_task` with what you found and explain the gap in `summary`.
+7. Tools only run when you call them through the tool-calling interface. Never write a tool call or a tool result as text in your reply, and never describe an action as done unless a tool result showed it happened.
 """
 
 FINISH_TOOL = {

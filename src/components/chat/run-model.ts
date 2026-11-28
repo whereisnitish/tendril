@@ -69,7 +69,9 @@ export const FAILURE_TEXT: Record<string, string> = {
   execution_timeout: "The task ran out of time.",
   token_budget_exceeded: "The agent used up its token budget.",
   loop_detected: "The agent kept repeating the same action, so it was stopped.",
-  no_progress: "The agent stopped making progress.",
+  no_progress: "The agent stopped making progress. If this keeps happening, try a model that's better at tool calling.",
+  unverified_result:
+    "The model claimed to do things it never actually did (it wrote tool calls as text instead of using the browser). Try a model that's better at tool calling.",
   approval_timeout: "Nobody responded to the agent's request in time.",
   browser_start_failed: "Couldn't start a browser for this task.",
   worker_lost: "The worker running this task stopped responding.",

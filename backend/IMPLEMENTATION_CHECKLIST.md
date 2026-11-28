@@ -2,7 +2,7 @@
 
 Legend: `[x]` done and verified by tests or a real run · `[~]` partial (see note) · `[ ]` not done
 
-Verification baseline (2026-11-27): `pytest` → **171 passed, 3 skipped** (the 3 are opt-in real-browser /
+Verification baseline (2026-11-27): `pytest` → **174 passed, 3 skipped** (the 3 are opt-in real-browser /
 real-LLM tests). Real browser tests (`tests/test_browser_runtime.py`) → **2 passed inside the worker
 container**. Full Compose stack: end-to-end execution, live view through public nginx, and a workflow run
 all verified by hand (see notes).
@@ -116,4 +116,8 @@ all verified by hand (see notes).
       take control between messages. Tests: `tests/test_kept_browser.py`. Verified end to end in the Compose stack
       (two messages, one container; reload closed it).
 - [~] Idle browser time isn't counted in usage (only time inside runs).
+- [x] Grounding: replies that write tool calls / tool results as text (seen with Llama 4 Maverick) are detected, the
+      invented content is removed, the model is told the real page, and `finish_task` is refused until a real browser
+      action happens; repeated attempts fail with `unverified_result`. Tests: `tests/test_grounding.py`.
+- [x] "Take control to click and type" button on the live screen (run or kept browser); verified typing into a page.
 - [ ] Real-LLM end-to-end test exists (`tests/test_live_llm.py`), but wasn't run here (it needs your API key).
