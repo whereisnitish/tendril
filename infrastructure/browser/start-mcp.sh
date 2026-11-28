@@ -37,6 +37,10 @@ ARGS=(
   --output-dir /tmp/mcp-output
   --block-service-workers
   --image-responses allow
+  # One container serves one user's browser. Sharing the context means the
+  # browser (pages, logins) survives when a run's MCP connection closes, so a
+  # chat can keep using it across messages.
+  --shared-browser-context
 )
 
 if [ -n "${EGRESS_PROXY}" ]; then

@@ -284,7 +284,8 @@ export type WorkflowInput = Pick<Workflow, "name" | "description" | "steps">;
  * Browser sessions & executions
  * ------------------------------------------------------------------------- */
 
-export type SessionStatus = "connecting" | "live" | "paused" | "takeover" | "ended" | "error";
+/** `idle`: a chat's browser kept open between messages. */
+export type SessionStatus = "connecting" | "live" | "paused" | "takeover" | "idle" | "ended" | "error";
 
 export type ToolCallStatus = "pending" | "success" | "error";
 

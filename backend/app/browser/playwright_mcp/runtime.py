@@ -1,8 +1,12 @@
 """`BrowserRuntime` backed by the Playwright MCP server (streamable HTTP at /mcp).
 
-One runtime instance = one execution = one browser container and one MCP
-session kept open for the whole run. `start_session` and `stop` must be called
-from the same asyncio task (the MCP SDK uses anyio cancel scopes).
+One runtime instance = one execution = one MCP session kept open for the
+whole run, to a browser container it either started (`start_session`) or that an
+earlier chat run left open (`attach`). The container runs Playwright MCP with
+`--shared-browser-context`, so closing the MCP session (`detach`) leaves the
+browser, its tabs and logins as they were. `start_session`/`attach` and
+`stop`/`detach` must be called from the same asyncio task (the MCP SDK uses anyio
+cancel scopes).
 """
 
 from __future__ import annotations
@@ -52,6 +56,14 @@ class PlaywrightMCPRuntime(BrowserRuntime):
             await self.stop()
             raise
         return self.endpoint
+
+    async def attach(self, endpoint: BrowserEndpoint) -> None:
+        self.endpoint = endpoint
+        try:
+            await self._connect(endpoint.mcp_url, attempts=2)
+        except BrowserStartError:
+            self.endpoint = None  # not ours to destroy here; the caller decides
+            raise
 
     async def _connect(self, url: str, attempts: int = 10) -> None:
         from mcp import ClientSession
@@ -133,7 +145,7 @@ class PlaywrightMCPRuntime(BrowserRuntime):
             raise BrowserDisconnectedError("No browser session")
         return await self.provisioner.fetch_file(self.endpoint, path, max_bytes)
 
-    async def stop(self) -> None:
+    async def _disconnect(self) -> None:
         self._connected = False
         if self._stack is not None:
             try:
@@ -141,6 +153,14 @@ class PlaywrightMCPRuntime(BrowserRuntime):
             except Exception:  # noqa: BLE001 - teardown must continue
                 logger.warning("Error while closing the MCP session", exc_info=True)
             self._stack, self._session = None, None
+
+    async def detach(self) -> None:
+        """Close only the MCP session; the container and its browser keep running."""
+        await self._disconnect()
+        self.endpoint = None
+
+    async def stop(self) -> None:
+        await self._disconnect()
         if self.endpoint is not None:
             try:
                 await self.provisioner.destroy(self.endpoint)

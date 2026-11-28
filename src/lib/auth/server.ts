@@ -71,7 +71,7 @@ function cleanMessage(msg: string): string {
 
 export async function backend<T>(
   path: string,
-  init: { method?: string; body?: unknown; accessToken?: string } = {},
+  init: { method?: string; body?: unknown; accessToken?: string; workspaceId?: string } = {},
 ): Promise<T> {
   let res: Response;
   try {
@@ -81,6 +81,7 @@ export async function backend<T>(
         Accept: "application/json",
         ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
         ...(init.accessToken ? { Authorization: `Bearer ${init.accessToken}` } : {}),
+        ...(init.workspaceId ? { "X-Workspace-Id": init.workspaceId } : {}),
       },
       body: init.body !== undefined ? JSON.stringify(init.body) : undefined,
       cache: "no-store",

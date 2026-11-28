@@ -1,12 +1,13 @@
 "use client";
 
-import { Globe, Hand, ImageOff, LoaderCircle, MonitorPlay, MousePointer2, Pause, Play, Square, Undo2 } from "lucide-react";
+import { Globe, Hand, ImageOff, LoaderCircle, MonitorPlay, MousePointer2, Pause, Play, Square, Undo2, X } from "lucide-react";
+import { useEffect } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { useRunControl, useSignedArtifactUrl } from "@/hooks/backend/use-chat";
+import { useKeptBrowserAction, useRunControl, useSignedArtifactUrl } from "@/hooks/backend/use-chat";
 import { backendUrl } from "@/lib/backend/client";
-import type { ControlAction } from "@/lib/backend/types";
+import type { ControlAction, KeptBrowser } from "@/lib/backend/types";
 import { isRunActive } from "@/lib/backend/types";
 import { cn } from "@/lib/utils";
 import { LiveScreen } from "./live-screen";
@@ -24,15 +25,40 @@ interface BrowserPanelProps {
   executionId: string | null;
   run: RunView | null;
   agentName?: string | null;
+  /** Chat only: the browser kept open between messages, and its chat. */
+  kept?: KeptBrowser | null;
+  conversationId?: string | null;
 }
 
-/** The "side screen": the agent's real browser while it works, its last screenshot afterwards. */
-export function BrowserPanel({ executionId, run, agentName }: BrowserPanelProps) {
+/**
+ * The "side screen": the agent's real browser while it works. In a chat the
+ * browser stays open between messages (watch it, or take control to sign in);
+ * otherwise the last screenshot is shown after the run.
+ */
+export function BrowserPanel({ executionId, run, agentName, kept, conversationId }: BrowserPanelProps) {
   const control = useRunControl();
+  const keptAction = useKeptBrowserAction();
   const status = run?.status ?? null;
   const active = isRunActive(status);
-  const live = !!(active && run?.browserLive && run.sessionId);
+  // Between messages: the chat's kept browser (a run, when active, takes precedence).
+  const idle = !active && !!kept && !!conversationId;
+  const idleControl = idle && kept.status === "takeover" && kept.controlledByMe;
+  const live = !!(active && run?.browserLive && run.sessionId) || (idle && kept.liveViewAvailable);
   const waiting = status === "waiting_for_approval";
+  const url = idle ? (kept.currentUrl ?? "about:blank") : (run?.url ?? "about:blank");
+
+  // While the user drives the kept browser, keep it from closing as idle.
+  const { mutate: keptMutate } = keptAction;
+  useEffect(() => {
+    if (!idleControl || !conversationId) return;
+    const id = window.setInterval(() => keptMutate({ conversationId, action: "keep-alive" }), 120_000);
+    return () => window.clearInterval(id);
+  }, [idleControl, conversationId, keptMutate]);
+
+  const keptDo = (action: "take-control" | "hand-back" | "close", done: string) => {
+    if (!conversationId) return;
+    keptAction.mutate({ conversationId, action }, { onSuccess: () => toast.success(done), onError: (err) => toast.error(err.message) });
+  };
 
   const send = (action: ControlAction, done: string) => {
     if (!executionId) return;
@@ -45,7 +71,11 @@ export function BrowserPanel({ executionId, run, agentName }: BrowserPanelProps)
     );
   };
 
-  const statusLabel = !run
+  const statusLabel = idle
+    ? idleControl
+      ? "You're in control"
+      : "Open"
+    : !run
     ? "No task yet"
     : run.takeover
       ? "You're in control"
@@ -73,8 +103,8 @@ export function BrowserPanel({ executionId, run, agentName }: BrowserPanelProps)
       <div className="flex items-center gap-2 border-b px-3 py-2">
         <div className="flex h-7 min-w-0 flex-1 items-center gap-2 rounded-md bg-muted/60 px-2.5 text-xs">
           <Globe className="size-3 shrink-0 text-muted-foreground" aria-hidden />
-          <span className="truncate font-mono text-muted-foreground" title={run?.url ?? undefined}>
-            {run?.url ?? "about:blank"}
+          <span className="truncate font-mono text-muted-foreground" title={url}>
+            {url}
           </span>
         </div>
         <span
@@ -86,11 +116,48 @@ export function BrowserPanel({ executionId, run, agentName }: BrowserPanelProps)
           <span
             className={cn(
               "size-1.5 rounded-full",
-              run?.takeover ? "bg-warning" : live && status === "running" ? "animate-pulse bg-success" : waiting ? "bg-warning" : "bg-muted-foreground",
+              run?.takeover || idleControl ? "bg-warning" : live && (status === "running" || idle) ? "animate-pulse bg-success" : waiting ? "bg-warning" : "bg-muted-foreground",
             )}
           />
           {statusLabel}
         </span>
+        {idle && (
+          <div className="flex items-center gap-0.5">
+            {kept.liveViewAvailable && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant={idleControl ? "secondary" : "ghost"}
+                    size="icon-xs"
+                    aria-label={idleControl ? "Stop controlling the browser" : "Take control of the browser"}
+                    disabled={keptAction.isPending}
+                    onClick={() =>
+                      idleControl ? keptDo("hand-back", "Done: the browser stays open for your next message") : keptDo("take-control", "You're in control of the browser")
+                    }
+                  >
+                    {idleControl ? <Undo2 /> : <Hand />}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>{idleControl ? "Stop controlling" : "Take control (e.g. to sign in)"}</TooltipContent>
+              </Tooltip>
+            )}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Close the browser"
+                  className="hover:text-destructive"
+                  disabled={keptAction.isPending}
+                  onClick={() => keptDo("close", "Browser closed")}
+                >
+                  <X />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>Close browser</TooltipContent>
+            </Tooltip>
+          </div>
+        )}
         {active && executionId && (
           <div className="flex items-center gap-0.5">
             {status === "running" && !run?.takeover && (
@@ -143,7 +210,9 @@ export function BrowserPanel({ executionId, run, agentName }: BrowserPanelProps)
 
       {/* Screen */}
       <div className="relative flex min-h-0 flex-1 items-center justify-center bg-black/40">
-        {live && run?.sessionId ? (
+        {idle && live ? (
+          <LiveScreen key={`${kept.sessionId}:${idleControl ? "control" : "view"}`} sessionId={kept.sessionId} mode={idleControl ? "control" : "view"} />
+        ) : live && run?.sessionId ? (
           <LiveScreen key={`${run.sessionId}:${run.takeover ? "control" : "view"}`} sessionId={run.sessionId} mode={run.takeover ? "control" : "view"} />
         ) : run?.lastScreenshotId && !active ? (
           <Screenshot artifactId={run.lastScreenshotId} />
@@ -155,20 +224,28 @@ export function BrowserPanel({ executionId, run, agentName }: BrowserPanelProps)
                 ? status === "queued"
                   ? "Waiting for a free browser…"
                   : "Starting the browser…"
-                : run
-                  ? "The browser closed when the task ended."
-                  : `When ${agentName ?? "the agent"} starts working, you'll watch its browser here, live.`}
+                : idle
+                  ? "The browser is open, but this agent runs it headless, so there's nothing to show."
+                  : run
+                    ? "The browser has closed. Your next message opens a new one."
+                    : `When ${agentName ?? "the agent"} starts working, you'll watch its browser here, live.`}
             </p>
           </div>
         )}
-        {run?.takeover && (
+        {(run?.takeover && active) || idleControl ? (
           <div className="pointer-events-none absolute inset-x-0 top-0 flex justify-center p-2">
             <span className="flex items-center gap-1.5 rounded-full bg-warning/90 px-3 py-1 text-xs font-medium text-black shadow">
-              <MousePointer2 className="size-3" /> You&apos;re controlling the browser. Hand it back when you&apos;re done.
+              <MousePointer2 className="size-3" />
+              {idleControl ? "You're controlling the browser. Send your next message when you're done." : "You're controlling the browser. Hand it back when you're done."}
             </span>
           </div>
-        )}
+        ) : null}
       </div>
+      {idle && (
+        <p className="border-t px-3 py-1.5 text-[11px] text-muted-foreground">
+          Kept open for your next message. It closes after 10 minutes without activity, or when you leave this page.
+        </p>
+      )}
     </section>
   );
 }

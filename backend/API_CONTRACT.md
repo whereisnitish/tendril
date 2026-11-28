@@ -234,6 +234,10 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 | PATCH | `/api/v1/conversations/{conversation_id}` | 🔒 🏢 | `ConversationUpdate` | 200 `ConversationOut` | Update Conversation |
 | DELETE | `/api/v1/conversations/{conversation_id}` | 🔒 🏢 | — | 204  | Delete Conversation |
 | POST | `/api/v1/conversations/{conversation_id}/messages` | 🔒 🏢 | `MessageCreate`<br>headers: Idempotency-Key | 202 `TurnOut` | Send a message to the conversation's agent. The agent's run is queued; follow it on |
+| POST | `/api/v1/conversations/{conversation_id}/browser/take-control` | 🔒 🏢 | — | 200 `KeptBrowserOut` | Control the chat's kept browser between messages (e.g. to sign in). Then open a |
+| POST | `/api/v1/conversations/{conversation_id}/browser/hand-back` | 🔒 🏢 | — | 200 `KeptBrowserOut` | Hand Back |
+| POST | `/api/v1/conversations/{conversation_id}/browser/keep-alive` | 🔒 🏢 | — | 200 `KeptBrowserOut` | Push back the idle deadline while the user is actively using the browser. |
+| POST | `/api/v1/conversations/{conversation_id}/browser/close` | 🔒 🏢 | — | 202  | Close the chat's kept browser now (also sent when the chat page is closed or reloaded). |
 
 ### executions
 
@@ -531,6 +535,7 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 | `lastMessageAt` | string | ✓ |
 | `lastStatus` | ExecutionStatus \| null |  |
 | `turns` | TurnOut[] | ✓ |
+| `browser` | KeptBrowserOut \| null |  |
 
 #### ConversationOut
 
@@ -760,6 +765,18 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 | `status` | string | ✓ |
 | `member` | MemberOut \| null |  |
 | `invitation` | InvitationOut \| null |  |
+
+#### KeptBrowserOut
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `sessionId` | string | ✓ |
+| `status` | string | ✓ |
+| `idleUntil` | string | ✓ |
+| `currentUrl` | string \| null | ✓ |
+| `pageTitle` | string \| null | ✓ |
+| `controlledByMe` | boolean | ✓ |
+| `liveViewAvailable` | boolean | ✓ |
 
 #### LLMConfig
 

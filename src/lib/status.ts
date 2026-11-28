@@ -38,6 +38,7 @@ export const SESSION_STATUS: Record<SessionStatus, StatusMeta> = {
   live: { label: "Live", tone: "success", pulse: true },
   paused: { label: "Paused", tone: "warning" },
   takeover: { label: "Human control", tone: "primary", pulse: true },
+  idle: { label: "Kept open", tone: "info" },
   ended: { label: "Ended", tone: "neutral" },
   error: { label: "Error", tone: "danger" },
 };

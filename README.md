@@ -120,6 +120,9 @@ run in **Execution History** for its steps, screenshots, logs, token usage and c
 - **Chat-first.** Describe the task, ask follow-ups, get text, tables (CSV) or JSON back.
 - **Live browser view.** The agent's real browser streams beside the chat (noVNC). Pause, resume, stop,
   or take control at any moment.
+- **One browser per chat.** The browser stays open between messages, so "open instagram.com" then "open my
+  messages" continues on the same page and sign-in. Take control between messages (e.g. to log in yourself). It
+  closes after 10 minutes idle or when you leave the page.
 - **Human in the loop.** Purchases, submissions, deletions and CAPTCHAs wait for your approval. Agents can
   ask you questions instead of guessing.
 - **Bring your own key.** OpenAI, Anthropic, Gemini, OpenRouter or Ollama. Keys are encrypted at rest,

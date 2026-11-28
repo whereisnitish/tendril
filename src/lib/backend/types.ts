@@ -99,8 +99,23 @@ export interface Conversation {
   lastStatus: RunStatus | null;
 }
 
+/** The chat's browser, kept open between messages so the next one continues on it. */
+export interface KeptBrowser {
+  sessionId: string;
+  /** `idle`: watch-only; `takeover`: someone is controlling it. */
+  status: "idle" | "takeover";
+  /** Closes at this time unless the chat is used again. */
+  idleUntil: string;
+  currentUrl: string | null;
+  pageTitle: string | null;
+  controlledByMe: boolean;
+  liveViewAvailable: boolean;
+}
+
 export interface ConversationDetail extends Conversation {
   turns: Turn[];
+  /** Present while the chat's browser is kept open between messages. */
+  browser?: KeptBrowser | null;
 }
 
 /** One persisted execution event (also the WebSocket frame shape). */

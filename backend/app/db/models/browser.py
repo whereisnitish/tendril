@@ -13,7 +13,12 @@ from app.db.enums import BrowserSessionStatus
 
 
 class BrowserSession(UUIDPrimaryKey, Timestamps, Base):
-    """The isolated browser (container) attached to one execution."""
+    """The isolated browser (container) attached to one execution.
+
+    Chat runs keep their browser open afterwards (`status=idle`, `idle_until` set) so the
+    next message in the same conversation can continue on the same pages. That next run
+    gets its own session row pointing at the same container; the idle row is closed.
+    """
 
     __tablename__ = "browser_sessions"
 
@@ -39,8 +44,13 @@ class BrowserSession(UUIDPrimaryKey, Timestamps, Base):
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     last_heartbeat_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     error: Mapped[str | None] = mapped_column(Text)
+    #: The chat this browser belongs to (chat runs only).
+    conversation_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("conversations.id", ondelete="SET NULL"))
+    #: Set while the browser is kept open after a chat run: closed when this passes.
+    idle_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         Index("ix_browser_sessions_workspace_status", "workspace_id", "status"),
         Index("ix_browser_sessions_workspace_created", "workspace_id", "created_at"),
+        Index("ix_browser_sessions_conversation_status", "conversation_id", "status"),
     )

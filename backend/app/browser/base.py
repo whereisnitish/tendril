@@ -128,3 +128,18 @@ class BrowserRuntime(ABC):
     @abstractmethod
     async def stop(self) -> None:
         """Close the session and release every resource. Idempotent."""
+
+    async def attach(self, endpoint: BrowserEndpoint) -> None:
+        """Connect to a browser that is already running (kept open by an earlier run).
+
+        Raises if the browser is gone. Runtimes that can't reuse browsers raise
+        NotImplementedError, and the caller starts a new one instead.
+        """
+        raise NotImplementedError
+
+    async def detach(self) -> None:
+        """Disconnect but leave the browser running for a later `attach`.
+
+        Runtimes that can't keep browsers fall back to `stop()`.
+        """
+        await self.stop()

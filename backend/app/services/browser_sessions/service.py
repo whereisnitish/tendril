@@ -31,7 +31,8 @@ from app.schemas.browser import BrowserSessionOut, LiveViewOut
 from app.schemas.common import Page, PageParams
 from app.services.context import WorkspaceContext
 
-LIVE_STATUSES = (BrowserSessionStatus.READY, BrowserSessionStatus.PAUSED, BrowserSessionStatus.TAKEOVER)
+# `idle`: a chat's browser kept open between messages (watchable, and controllable after a takeover).
+LIVE_STATUSES = (BrowserSessionStatus.READY, BrowserSessionStatus.PAUSED, BrowserSessionStatus.TAKEOVER, BrowserSessionStatus.IDLE)
 _LIVE_PATH = re.compile(r"^/live/(?P<sid>[0-9a-f-]{36})/(?P<mode>view|control)/websockify\?(?:.*&)?token=(?P<token>[A-Za-z0-9._\-]+)")
 
 

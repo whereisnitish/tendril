@@ -2,7 +2,7 @@
 
 Legend: `[x]` done and verified by tests or a real run · `[~]` partial (see note) · `[ ]` not done
 
-Verification baseline (2026-11-27): `pytest` → **162 passed, 3 skipped** (the 3 are opt-in real-browser /
+Verification baseline (2026-11-27): `pytest` → **171 passed, 3 skipped** (the 3 are opt-in real-browser /
 real-LLM tests). Real browser tests (`tests/test_browser_runtime.py`) → **2 passed inside the worker
 container**. Full Compose stack: end-to-end execution, live view through public nginx, and a workflow run
 all verified by hand (see notes).
@@ -108,4 +108,12 @@ all verified by hand (see notes).
       workspace switches plus a personal opt-out; HTML + text; sent once. Tests: `tests/test_notifications.py`.
 - [x] Mailpit profile in Compose for local email testing; `SMTP_SECURITY` (starttls / ssl / none).
 - [ ] SAML single sign-on and SCIM provisioning are not implemented.
+
+## Phase 9 — Chat browser kept open between messages
+- [x] `--shared-browser-context` in the browser image (verified: a second MCP connection sees the first one's tab).
+- [x] Chat runs detach instead of destroying the browser; the next message reattaches (tells the agent the current page);
+      idle timeout (10 min), close on page unload/reload (beacon), "Close browser", agent switch, per-workspace cap,
+      take control between messages. Tests: `tests/test_kept_browser.py`. Verified end to end in the Compose stack
+      (two messages, one container; reload closed it).
+- [~] Idle browser time isn't counted in usage (only time inside runs).
 - [ ] Real-LLM end-to-end test exists (`tests/test_live_llm.py`), but wasn't run here (it needs your API key).

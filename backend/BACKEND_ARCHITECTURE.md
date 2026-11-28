@@ -120,6 +120,19 @@ tests/                  unit, integration (real Postgres/Redis), security, brows
   Recipients: whoever started the run, else the workspace's owners and admins; each email is sent once (Redis
   key). A Monday Celery beat job sends opt-in weekly digests.
 
+### Chat browsers kept open between messages
+
+`services/browser_sessions/kept.py`. Playwright MCP runs with `--shared-browser-context`, so closing a run's MCP
+connection leaves the browser, tabs and sign-ins intact. When a chat run ends with a healthy browser, the runner
+*detaches* instead of destroying the container and marks its session `idle` with `idle_until`
+(`CHAT_BROWSER_IDLE_SECONDS`). The conversation's next run claims it (row closed atomically, a new session row
+points at the same container), reattaches, and the agent is told which page is open. Between runs the user can
+watch it or take control (`/conversations/{id}/browser/take-control`). A maintenance job (every 30 s, and on
+demand) destroys kept browsers past `idle_until`; the web app sets that to "now" when the chat page is closed or
+reloaded (`sendBeacon` through the web app's server). Other limits: a different agent gets a new browser, at most
+`MAX_IDLE_BROWSERS_PER_WORKSPACE` are kept, and `BROWSER_MAX_AGE_SECONDS` still applies. Idle time is not recorded
+as browser usage. Non-chat task runs always destroy their browser.
+
 ## 5. BYOK credentials
 
 - Secrets are encrypted with **Fernet (AES-128-CBC + HMAC-SHA256)** via `MultiFernet`, using keys

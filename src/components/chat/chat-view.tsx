@@ -226,6 +226,22 @@ function Chat() {
   const busy =
     !!streamingId && isRunActive(liveRun?.status ?? lastExec?.status);
 
+  // Leaving or reloading the page closes this chat's kept browser (otherwise it
+  // closes after being idle). A beacon still gets out while the page unloads.
+  const keptOpen = !!conversation.data?.browser;
+  useEffect(() => {
+    if (!conversationId || !keptOpen) return;
+    const release = (e: PageTransitionEvent) => {
+      if (e.persisted) return; // kept in the back/forward cache: the page may come back
+      navigator.sendBeacon(
+        "/api/chat/release-browser",
+        new Blob([JSON.stringify({ conversationId, workspaceId })], { type: "application/json" }),
+      );
+    };
+    window.addEventListener("pagehide", release);
+    return () => window.removeEventListener("pagehide", release);
+  }, [conversationId, workspaceId, keptOpen]);
+
   // Keep the newest content in view while the user is near the bottom.
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -504,6 +520,8 @@ function Chat() {
             executionId={streamingId ?? lastExec?.id ?? null}
             run={panelRun}
             agentName={selectedAgent?.name}
+            kept={conversation.data?.browser ?? null}
+            conversationId={conversationId}
           />
         </div>
 

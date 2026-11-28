@@ -96,6 +96,27 @@ def notifications_queued(monkeypatch):  # noqa: ANN001, ANN201
 
 
 @pytest.fixture(autouse=True)
+def browser_cleanups_queued(monkeypatch):  # noqa: ANN001, ANN201
+    """Kept-browser cleanup jobs are counted instead of sent to a broker; container removal is faked."""
+    from app.browser.manager import set_container_remover
+    from app.workers import dispatch
+    from tests.fake_browser import FakeBrowser
+
+    queued: list[str] = []
+    removed: list[str] = []
+    monkeypatch.setattr(dispatch, "enqueue_browser_cleanup", lambda: queued.append("cleanup"))
+
+    async def _remove(container_id: str) -> None:
+        removed.append(container_id)
+        FakeBrowser.containers.pop(container_id, None)
+
+    set_container_remover(_remove)
+    yield {"queued": queued, "removed": removed}
+    set_container_remover(None)
+    FakeBrowser.containers.clear()
+
+
+@pytest.fixture(autouse=True)
 def _no_real_llm():
     """Tests never call real providers: a scripted fake is installed by default."""
     from app.services.llm.client import set_llm_client

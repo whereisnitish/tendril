@@ -9,6 +9,7 @@ from app.browser.base import (
     BrowserEndpoint,
     BrowserLaunchConfig,
     BrowserRuntime,
+    BrowserStartError,
     LiveMode,
     RuntimePausedError,
     SessionStatus,
@@ -36,6 +37,9 @@ def page(url: str, title: str, body: str = "- heading \"Products\" [ref=e1]") ->
 
 class FakeBrowser(BrowserRuntime):
     instances: list[FakeBrowser] = []
+    #: Running "containers": id -> last page URL. Survive `detach`, removed by `stop`.
+    containers: dict[str, str] = {}
+    started_count = 0
 
     def __init__(self) -> None:
         self.calls: list[tuple[str, dict[str, Any]]] = []
@@ -46,12 +50,32 @@ class FakeBrowser(BrowserRuntime):
         #: url -> (final_url, title, body) to simulate redirects and content.
         self.pages: dict[str, tuple[str, str, str]] = {}
         self.disconnect_on: str | None = None
+        self.container_id: str | None = None
+        self.attached = False
+        self.detached = False
         FakeBrowser.instances.append(self)
 
     async def start_session(self, config: BrowserLaunchConfig) -> BrowserEndpoint:
         self.started = True
         self.config = config
-        return BrowserEndpoint(mcp_url="http://fake/mcp", view_upstream="fake:6080", control_upstream="fake:6081", container_id="fake", container_name="fake")
+        FakeBrowser.started_count += 1
+        self.container_id = f"fake-{FakeBrowser.started_count}"
+        FakeBrowser.containers[self.container_id] = self.url
+        name = self.container_id
+        return BrowserEndpoint(mcp_url=f"http://{name}/mcp", view_upstream=f"{name}:6080", control_upstream=f"{name}:6081", container_id=name, container_name=name)
+
+    async def attach(self, endpoint: BrowserEndpoint) -> None:
+        if endpoint.container_id not in FakeBrowser.containers:
+            raise BrowserStartError("Could not connect to the browser's MCP server")
+        self.started = self.attached = True
+        self.container_id = endpoint.container_id
+        self.url = FakeBrowser.containers[endpoint.container_id]
+
+    async def detach(self) -> None:
+        if self.container_id in FakeBrowser.containers:
+            FakeBrowser.containers[self.container_id] = self.url
+        self.detached = True
+        self.stopped = True  # this connection is closed; the container lives on
 
     async def list_tools(self) -> list[ToolSpec]:
         return TOOLS
@@ -88,3 +112,4 @@ class FakeBrowser(BrowserRuntime):
 
     async def stop(self) -> None:
         self.stopped = True
+        FakeBrowser.containers.pop(self.container_id or "", None)

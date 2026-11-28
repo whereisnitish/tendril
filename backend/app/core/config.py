@@ -75,6 +75,11 @@ class Settings(BaseSettings):
     browser_shm_size: str = "1g"
     browser_startup_timeout_seconds: int = 60
     browser_max_age_seconds: int = 3 * 3600
+    #: A chat's browser stays open this long after its last activity, so follow-up messages
+    #: continue on the same pages (logins, open tabs). 0 closes it after every message.
+    chat_browser_idle_seconds: int = 600
+    #: At most this many kept-open chat browsers per workspace (each uses ~2 GB); oldest close first.
+    max_idle_browsers_per_workspace: int = 3
     egress_proxy_url: str = "http://egress-proxy:3128"
     live_view_public_base: str = "ws://localhost:8080/live"
     live_view_token_ttl_seconds: int = 60

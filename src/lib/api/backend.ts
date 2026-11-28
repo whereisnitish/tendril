@@ -348,7 +348,7 @@ interface BSession {
   liveViewAvailable: boolean;
 }
 
-const SESSION_STATUS: Record<string, SessionStatus> = { starting: "connecting", ready: "live", paused: "paused", takeover: "takeover", closed: "ended", error: "error" };
+const SESSION_STATUS: Record<string, SessionStatus> = { starting: "connecting", ready: "live", paused: "paused", takeover: "takeover", idle: "idle", closed: "ended", error: "error" };
 
 function toSession(s: BSession, exec?: BExecution): BrowserSession {
   return {

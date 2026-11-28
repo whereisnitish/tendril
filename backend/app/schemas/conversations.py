@@ -64,5 +64,22 @@ class TurnOut(CamelModel):
     execution: TurnExecution | None
 
 
+class KeptBrowserOut(CamelModel):
+    """The chat's browser, kept open between messages so the next one continues on it."""
+
+    session_id: uuid.UUID
+    #: `idle` (watch-only) or `takeover` (someone is controlling it).
+    status: str
+    #: Closes at this time unless the chat is used again.
+    idle_until: datetime
+    current_url: str | None
+    page_title: str | None
+    #: The current user is the one controlling it.
+    controlled_by_me: bool
+    live_view_available: bool
+
+
 class ConversationDetail(ConversationOut):
     turns: list[TurnOut]
+    #: Present while the chat's browser is kept open between messages.
+    browser: KeptBrowserOut | None = None

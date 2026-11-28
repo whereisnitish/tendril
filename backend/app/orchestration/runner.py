@@ -12,14 +12,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.browser.base import BrowserRuntimeError
-from app.browser.manager import get_runtime_factory, launch_config_for, record_session_started
+from app.browser.manager import endpoint_of, get_runtime_factory, launch_config_for, record_session_started, remove_container
 from app.browser.security import tool_allowed
 from app.core.config import get_settings
 from app.core.exceptions import ProviderError, UnsafeUrlError, ValidationFailedError
 from app.core.redis import create_redis
 from app.core.security import now_utc
 from app.db.enums import AgentStatus, ArtifactKind, BrowserSessionStatus, ExecutionStatus, ExecutionTrigger, LogLevel, UsageKind
-from app.db.models import Agent, BrowserSession, Execution, ExecutionArtifact, Task, UsageRecord
+from app.db.models import Agent, BrowserSession, ConversationMessage, Execution, ExecutionArtifact, Task, UsageRecord
 from app.db.session import session_scope
 from app.orchestration.context import ApprovalTimeout, Limits, RunContext, heartbeat
 from app.orchestration.controls import ControlChannel, ExecutionCancelled
@@ -27,6 +27,7 @@ from app.orchestration.graph import build_graph, recursion_limit
 from app.orchestration.prompts import FINISH_TOOL, HELP_TOOL, mcp_tool_to_openai, system_prompt, task_message
 from app.orchestration.state import AgentState, initial_state
 from app.schemas.agents import BrowserConfig
+from app.services.browser_sessions import kept
 from app.services.executions import state_machine as sm
 from app.services.executions.events import add_log, emit_event
 from app.services.executions.service import create_execution
@@ -107,6 +108,11 @@ async def _run_claimed(db: AsyncSession, redis: Any, execution: Execution, reque
         ws_settings.limits.max_execution_timeout_seconds or settings.execution_max_timeout_seconds,
     )
     started_monotonic = time.monotonic()
+    # Chat runs reuse (and then keep) their conversation's browser. The message row is
+    # found through the task: it's committed before the run is queued.
+    conversation_id = None
+    if execution.trigger == ExecutionTrigger.CHAT:
+        conversation_id = await db.scalar(select(ConversationMessage.conversation_id).where(ConversationMessage.task_id == execution.task_id).limit(1))
 
     session = BrowserSession(
         workspace_id=ws,
@@ -116,6 +122,7 @@ async def _run_claimed(db: AsyncSession, redis: Any, execution: Execution, reque
         browser=browser_cfg.browser,
         headless=browser_cfg.headless,
         viewport=browser_cfg.viewport.model_dump(),
+        conversation_id=conversation_id,
     )
     db.add(session)
     await db.commit()
@@ -128,20 +135,48 @@ async def _run_claimed(db: AsyncSession, redis: Any, execution: Execution, reque
     final: dict[str, Any] | None = None
     state: AgentState = initial_state()
     rc: RunContext | None = None
+    reused = False  # continuing in the browser kept open by this chat's previous message
+    kept_page: str | None = None  # where it was left (told to the agent)
+    keep_browser = False
     try:
         async with heartbeat(execution.id, session.id, settings.worker_heartbeat_seconds):
             model = await resolve_for_agent(db, agent)
 
-            # Persistent profiles can't be shared by concurrent runs (Chromium locks them).
-            persist_ok = True
-            if browser_cfg.persist_session:
-                persist_ok = bool(await redis.set(f"profile-lock:{agent.id}", str(execution.id), nx=True, ex=timeout + 300))
-                if not persist_ok:
-                    await add_log(db, execution.id, ws, "Persistent profile is in use by another run; using an isolated profile", level=LogLevel.WARNING, source="system")
-            launch = launch_config_for(agent, session.id, execution.id, persist_available=persist_ok)
-            endpoint = await runtime.start_session(launch)
+            endpoint = None
+            previous = await kept.claim(db, redis, conversation_id, agent.id) if conversation_id else None
+            if previous is not None:
+                try:
+                    endpoint = endpoint_of(previous)
+                    await runtime.attach(endpoint)
+                    reused, kept_page = True, previous.current_url
+                    if previous.profile_volume:  # this run now holds the agent's profile
+                        await redis.set(kept.profile_lock_key(agent.id), str(execution.id), ex=timeout + 300)
+                    await add_log(db, execution.id, ws, "Continuing in the browser kept open from the previous message", source="system")
+                except Exception:  # noqa: BLE001 - it's gone (crashed, reaped): start a fresh one
+                    logger.info("Kept browser unavailable; starting a new one", exc_info=True, extra={"execution_id": execution.id})
+                    endpoint = None
+                    if previous.container_id:
+                        try:
+                            await remove_container(previous.container_id)
+                        except Exception:  # noqa: BLE001 - the orphan reaper retries
+                            logger.warning("Could not remove an unusable kept browser", exc_info=True)
+            if endpoint is None:
+                # Persistent profiles can't be shared by concurrent runs (Chromium locks them).
+                persist_ok = True
+                if browser_cfg.persist_session:
+                    persist_ok = bool(await redis.set(kept.profile_lock_key(agent.id), str(execution.id), nx=True, ex=timeout + 300))
+                    if not persist_ok:
+                        await add_log(db, execution.id, ws, "Persistent profile is in use by another run; using an isolated profile", level=LogLevel.WARNING, source="system")
+                launch = launch_config_for(agent, session.id, execution.id, persist_available=persist_ok)
+                endpoint = await runtime.start_session(launch)
             await record_session_started(db, session, endpoint)
-            await emit_event(db, redis, execution.id, ws, EventType.BROWSER_CONNECTED, {"sessionId": str(session.id), "liveView": not browser_cfg.headless})
+            if kept_page:
+                session.current_url = kept_page[:2048]
+                await db.commit()
+            await emit_event(
+                db, redis, execution.id, ws, EventType.BROWSER_CONNECTED,
+                {"sessionId": str(session.id), "liveView": not browser_cfg.headless, "reused": reused},
+            )
 
             allowed = agent.allowed_tools
             specs = [t for t in await runtime.list_tools() if tool_allowed(t.name, allowed)]
@@ -175,9 +210,17 @@ async def _run_claimed(db: AsyncSession, redis: Any, execution: Execution, reque
             )
             await rc.log(f"Model {model.provider}/{model.model}; {len(specs)} browser tools permitted", source="system")
 
+            request = task_message(task_cfg, inputs)
+            if reused:
+                where = f", on {kept_page[:300]}" if kept_page else ""
+                request += (
+                    f"\n\nThe browser is still open from the previous message in this chat{where} (tabs and sign-ins "
+                    "are as they were). Continue from the current page unless the request needs a different one; "
+                    "take a snapshot first to see it."
+                )
             state["messages"] = [
                 {"role": "system", "content": system_prompt(agent.system_prompt, agent.instructions)},
-                {"role": "user", "content": task_message(task_cfg, inputs)},
+                {"role": "user", "content": request},
             ]
             graph = build_graph(rc)
             state = await graph.ainvoke(state, config={"recursion_limit": recursion_limit(agent.max_steps)})
@@ -204,17 +247,25 @@ async def _run_claimed(db: AsyncSession, redis: Any, execution: Execution, reque
         await controls.close()
         if rc is not None:
             await _final_screenshot(rc, state)
+        # A chat's browser stays open for the next message unless it broke.
+        keep_browser = (
+            conversation_id is not None
+            and settings.chat_browser_idle_seconds > 0
+            and not (error and error["code"].startswith("browser"))
+            and session.container_id is not None
+            and (await runtime.get_session_status()).connected
+        )
         try:
-            await runtime.stop()
+            await (runtime.detach() if keep_browser else runtime.stop())
         except Exception:  # noqa: BLE001
             logger.exception("Browser teardown failed", extra={"execution_id": execution.id})
-        if browser_cfg.persist_session:
-            lock = await redis.get(f"profile-lock:{agent.id}")
-            if lock == str(execution.id):
-                await redis.delete(f"profile-lock:{agent.id}")
+            keep_browser = False
+        lock = await redis.get(kept.profile_lock_key(agent.id))
+        if lock == str(execution.id):
+            await redis.delete(kept.profile_lock_key(agent.id))
 
     await db.refresh(execution)
-    await _close_session(db, redis, execution, session, error)
+    await _close_session(db, redis, execution, session, error, keep=keep_browser)
     if final is not None and error is None:
         outcome = await _complete(db, redis, execution, state, final)
     else:
@@ -249,7 +300,9 @@ async def _final_screenshot(rc: RunContext, state: AgentState) -> None:
         logger.warning("Final screenshot failed", exc_info=True, extra={"execution_id": rc.execution.id})
 
 
-async def _close_session(db: AsyncSession, redis: Any, execution: Execution, session: BrowserSession, error: dict[str, Any] | None) -> None:
+async def _close_session(
+    db: AsyncSession, redis: Any, execution: Execution, session: BrowserSession, error: dict[str, Any] | None, *, keep: bool = False
+) -> None:
     await db.refresh(session)
     ended = now_utc()
     session.status = BrowserSessionStatus.ERROR if error and error["code"].startswith("browser") else BrowserSessionStatus.CLOSED
@@ -268,6 +321,13 @@ async def _close_session(db: AsyncSession, redis: Any, execution: Execution, ses
             )
         )
     await db.commit()
+    if keep:
+        until = await kept.keep(db, redis, session)
+        await emit_event(
+            db, redis, execution.id, execution.workspace_id, EventType.BROWSER_DISCONNECTED,
+            {"sessionId": str(session.id), "reason": "kept", "keptUntil": until.isoformat()},
+        )
+        return
     await emit_event(db, redis, execution.id, execution.workspace_id, EventType.BROWSER_DISCONNECTED, {"sessionId": str(session.id), "reason": error["code"] if error else "finished"})
 
 

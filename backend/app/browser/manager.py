@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -16,8 +16,10 @@ from app.db.models import Agent, BrowserSession
 from app.schemas.agents import BrowserConfig
 
 RuntimeFactory = Callable[[], BrowserRuntime]
+ContainerRemover = Callable[[str], Awaitable[None]]
 
 _factory: RuntimeFactory | None = None
+_remover: ContainerRemover | None = None
 
 
 def default_runtime_factory() -> BrowserRuntime:
@@ -32,6 +34,32 @@ def set_runtime_factory(factory: RuntimeFactory | None) -> None:
     """Override how runtimes are created (tests, alternative runtimes)."""
     global _factory
     _factory = factory
+
+
+async def remove_container(container_id: str) -> None:
+    """Destroy a browser container by id (closing a kept chat browser). Idempotent."""
+    if _remover is not None:
+        await _remover(container_id)
+    else:
+        await get_provisioner().remove_by_id(container_id)
+
+
+def set_container_remover(remover: ContainerRemover | None) -> None:
+    """Override how containers are removed (tests)."""
+    global _remover
+    _remover = remover
+
+
+def endpoint_of(session: BrowserSession) -> BrowserEndpoint:
+    """Where a recorded session's browser can be reached (to attach to it again)."""
+    return BrowserEndpoint(
+        mcp_url=session.mcp_url or "",
+        view_upstream=session.novnc_view_url or "",
+        control_upstream=session.novnc_control_url or "",
+        container_id=session.container_id,
+        container_name=session.container_name,
+        profile_volume=session.profile_volume,
+    )
 
 
 def launch_config_for(agent: Agent, session_id: uuid.UUID, execution_id: uuid.UUID, *, persist_available: bool = True) -> BrowserLaunchConfig:

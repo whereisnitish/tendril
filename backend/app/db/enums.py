@@ -100,6 +100,8 @@ class BrowserSessionStatus(StrEnum):
     READY = "ready"
     PAUSED = "paused"
     TAKEOVER = "takeover"
+    #: A chat's browser kept open between messages (no run is using it).
+    IDLE = "idle"
     CLOSED = "closed"
     ERROR = "error"
 

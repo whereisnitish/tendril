@@ -7,6 +7,7 @@ import type {
   ConversationDetail,
   ControlAction,
   Credential,
+  KeptBrowser,
   LiveView,
   Page,
   Provider,
@@ -51,7 +52,9 @@ export function useConversation(id: string | null) {
     queryFn: () => request<ConversationDetail>(`/conversations/${id}`),
     enabled: ready && !!id,
     // Live progress arrives over the WebSocket; this slow poll is only a safety net.
-    refetchInterval: (q) => (isRunActive(q.state.data?.turns.at(-1)?.execution?.status) ? 10_000 : false),
+    // While the browser is kept open, poll now and then to notice when it closes.
+    refetchInterval: (q) =>
+      isRunActive(q.state.data?.turns.at(-1)?.execution?.status) ? 10_000 : q.state.data?.browser ? 30_000 : false,
   });
 }
 
@@ -119,6 +122,19 @@ export function useRunControl() {
   return useMutation({
     mutationFn: ({ executionId, action, reason }: { executionId: string; action: ControlAction; reason?: string }) =>
       request<{ accepted: boolean; status: string; applied: boolean }>(`/executions/${executionId}/control`, { body: { action, reason } }),
+  });
+}
+
+/** Take control of / hand back / keep alive / close the chat's kept browser. */
+export function useKeptBrowserAction() {
+  const qc = useQueryClient();
+  const { request, workspaceId } = useBackend();
+  return useMutation({
+    mutationFn: ({ conversationId, action }: { conversationId: string; action: "take-control" | "hand-back" | "keep-alive" | "close" }) =>
+      request<KeptBrowser | undefined>(`/conversations/${conversationId}/browser/${action}`, { body: {} }),
+    onSuccess: (_data, { conversationId, action }) => {
+      if (action !== "keep-alive") void qc.invalidateQueries({ queryKey: backendKeys.conversation(workspaceId, conversationId) });
+    },
   });
 }
 

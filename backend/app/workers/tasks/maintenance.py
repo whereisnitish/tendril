@@ -5,18 +5,18 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
-import uuid
 from datetime import timedelta
 
 from sqlalchemy import delete, or_, select
 
-from app.browser.provisioner import LABEL_CREATED, LABEL_SESSION, get_provisioner
+from app.browser.provisioner import LABEL_CREATED, get_provisioner
 from app.core.config import get_settings
 from app.core.redis import create_redis
 from app.core.security import now_utc
 from app.db.enums import TERMINAL_EXECUTION_STATUSES, AgentStatus, BrowserSessionStatus, ExecutionStatus, ExecutionTrigger
 from app.db.models import Agent, BrowserSession, Execution, ExecutionEvent, Task
 from app.db.session import get_engine, session_scope
+from app.services.browser_sessions import kept
 from app.services.executions import state_machine as sm
 from app.services.executions.events import add_log, emit_event
 from app.services.executions.service import ACTIVE, create_execution
@@ -96,6 +96,25 @@ async def reap_stale() -> int:
     return reaped
 
 
+async def close_idle_browsers() -> int:
+    """Close kept chat browsers that were idle too long or released by the user."""
+    redis = create_redis()
+    try:
+        async with session_scope() as db:
+            return await kept.close_due(db, redis)
+    finally:
+        await redis.aclose()
+
+
+LIVE_BROWSER_STATUSES = (
+    BrowserSessionStatus.STARTING,
+    BrowserSessionStatus.READY,
+    BrowserSessionStatus.PAUSED,
+    BrowserSessionStatus.TAKEOVER,
+    BrowserSessionStatus.IDLE,
+)
+
+
 async def reap_browsers() -> int:
     """Remove browser containers with no live session, or older than the maximum age."""
     settings = get_settings()
@@ -104,15 +123,15 @@ async def reap_browsers() -> int:
     provisioner = get_provisioner()
     removed = 0
     async with session_scope() as db:
+        # A kept chat browser is reused by later runs, so a container is live if *any*
+        # live session row points at it (not just the one in its labels).
+        live_containers = set(
+            (await db.scalars(select(BrowserSession.container_id).where(BrowserSession.status.in_(LIVE_BROWSER_STATUSES), BrowserSession.container_id.is_not(None)))).all()
+        )
         for container in await provisioner.list_managed():
-            session_id = container["labels"].get(LABEL_SESSION)
             created = int(container["labels"].get(LABEL_CREATED, "0") or 0)
             too_old = time.time() - created > settings.browser_max_age_seconds
-            try:
-                session = await db.get(BrowserSession, uuid.UUID(session_id)) if session_id else None
-            except ValueError:
-                session = None
-            live = session is not None and session.status in (BrowserSessionStatus.STARTING, BrowserSessionStatus.READY, BrowserSessionStatus.PAUSED, BrowserSessionStatus.TAKEOVER)
+            live = container["id"] in live_containers
             # Give just-created containers a grace period (their DB row may not be committed yet).
             young = time.time() - created < 120
             if (not live and not young) or too_old:
@@ -128,6 +147,11 @@ async def prune_events(days: int = 30) -> int:
         result = await db.execute(delete(ExecutionEvent).where(ExecutionEvent.execution_id.in_(old)))
         await db.commit()
         return result.rowcount or 0
+
+
+@celery_app.task(name="tendril.maintenance.close_idle_browsers", ignore_result=True)
+def close_idle_browsers_task() -> int:
+    return _run(close_idle_browsers())
 
 
 @celery_app.task(name="tendril.maintenance.dispatch_scheduled", ignore_result=True)

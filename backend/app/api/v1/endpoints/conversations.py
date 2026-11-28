@@ -14,9 +14,11 @@ from app.schemas.conversations import (
     ConversationDetail,
     ConversationOut,
     ConversationUpdate,
+    KeptBrowserOut,
     MessageCreate,
     TurnOut,
 )
+from app.services.browser_sessions import kept
 from app.services.conversations import service
 
 router = APIRouter(prefix="/conversations", tags=["conversations"])
@@ -62,3 +64,34 @@ async def send_message(
     if not created:
         response.status_code = status.HTTP_200_OK
     return turn
+
+
+# ----------------------------------------------------------------- the chat's kept browser
+
+
+@router.post("/{conversation_id}/browser/take-control", response_model=KeptBrowserOut)
+async def take_control(conversation_id: uuid.UUID, ctx: Ctx, db: DB) -> KeptBrowserOut:
+    """Control the chat's kept browser between messages (e.g. to sign in). Then open a
+    `control` live view for `browser.sessionId`. Sending a message hands it back."""
+    session = await kept.take_control(db, ctx, conversation_id)
+    return service.kept_browser_out(session, ctx.user_id)  # type: ignore[return-value]
+
+
+@router.post("/{conversation_id}/browser/hand-back", response_model=KeptBrowserOut)
+async def hand_back(conversation_id: uuid.UUID, ctx: Ctx, db: DB) -> KeptBrowserOut:
+    session = await kept.hand_back(db, ctx, conversation_id)
+    return service.kept_browser_out(session, ctx.user_id)  # type: ignore[return-value]
+
+
+@router.post("/{conversation_id}/browser/keep-alive", response_model=KeptBrowserOut)
+async def keep_alive(conversation_id: uuid.UUID, ctx: Ctx, db: DB) -> KeptBrowserOut:
+    """Push back the idle deadline while the user is actively using the browser."""
+    session = await kept.keep_alive(db, ctx, conversation_id)
+    return service.kept_browser_out(session, ctx.user_id)  # type: ignore[return-value]
+
+
+@router.post("/{conversation_id}/browser/close", status_code=status.HTTP_202_ACCEPTED)
+async def close_browser(conversation_id: uuid.UUID, ctx: Ctx, db: DB) -> Response:
+    """Close the chat's kept browser now (also sent when the chat page is closed or reloaded)."""
+    await kept.release(db, ctx, conversation_id)
+    return Response(status_code=status.HTTP_202_ACCEPTED)
