@@ -109,5 +109,5 @@ src/
 
 ### Not available (and not shown)
 
-Billing, two-factor auth, IP allowlists and email notifications have no backend, so they aren't in the UI.
+Billing, IP allowlists and device/session management have no backend, so they aren't in the UI.
 The monthly token budget is stored and shown against usage, but not enforced yet.

@@ -70,7 +70,7 @@ TABLES_TO_TRUNCATE = [
     "usage_records", "execution_artifacts", "execution_logs", "execution_events", "browser_sessions", "executions",
     "workflow_executions", "workflow_edges", "workflow_nodes", "workflows", "task_inputs", "tasks",
     "agent_tool_permissions", "agents", "llm_credentials", "password_reset_tokens", "refresh_tokens",
-    "workspace_invitations", "workspace_members", "workspaces", "users",
+    "workspace_invitations", "workspace_members", "workspaces", "user_identities", "user_recovery_codes", "users",
 ]
 
 
@@ -83,6 +83,16 @@ async def _clean(_database: None) -> AsyncIterator[None]:
     redis = create_redis()
     await redis.flushdb()
     await redis.aclose()
+
+
+@pytest.fixture(autouse=True)
+def notifications_queued(monkeypatch):  # noqa: ANN001, ANN201
+    """Notification jobs are recorded instead of sent to a broker: [(execution_id, kind, countdown)]."""
+    from app.workers import dispatch
+
+    queued: list[tuple[str, str, float | None]] = []
+    monkeypatch.setattr(dispatch, "enqueue_notification", lambda eid, kind, countdown=None: queued.append((str(eid), kind, countdown)))
+    return queued
 
 
 @pytest.fixture(autouse=True)

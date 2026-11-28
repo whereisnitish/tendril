@@ -31,6 +31,10 @@ class Settings(BaseSettings):
     # family is alive: two tabs refreshing at the same moment shouldn't look like theft.
     refresh_token_reuse_grace_seconds: int = 30
     password_reset_ttl_minutes: int = 30
+    #: Name shown in authenticator apps next to the account (two-factor authentication).
+    mfa_issuer: str = "Tendril"
+    #: How long the second sign-in step (code entry) may take.
+    mfa_challenge_ttl_seconds: int = 300
     #: Fernet keys, newest first. Generate with `python scripts/generate_key.py`.
     credential_encryption_keys: Annotated[list[str], NoDecode] = Field(default_factory=list)
     cors_origins: Annotated[list[str], NoDecode] = Field(default_factory=lambda: ["http://localhost:3000"])
@@ -93,6 +97,24 @@ class Settings(BaseSettings):
     smtp_username: str = ""
     smtp_password: str = ""
     smtp_from: str = "no-reply@tendril.local"
+    #: `starttls` (port 587), `ssl` (port 465) or `none` (local test servers such as Mailpit).
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    #: Approval emails wait this long, so someone watching the run live isn't emailed.
+    approval_email_delay_seconds: int = 60
+
+    # --- Single sign-on (each provider is enabled when its client id is set) ---
+    #: Create an account (and workspace) on first SSO sign-in. Off: only existing users can use SSO.
+    sso_allow_signup: bool = True
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    github_client_id: str = ""
+    github_client_secret: str = ""
+    #: Any OpenID Connect provider (Okta, Microsoft Entra ID, Keycloak, Authentik, ...).
+    oidc_issuer: str = ""
+    oidc_client_id: str = ""
+    oidc_client_secret: str = ""
+    oidc_display_name: str = "SSO"
+    oidc_scopes: str = "openid email profile"
 
     @field_validator("cors_origins", "credential_encryption_keys", mode="before")
     @classmethod

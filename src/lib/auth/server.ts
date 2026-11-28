@@ -7,7 +7,7 @@
  *                  http://localhost:8080/api/v1. Required: without it nothing works.
  */
 import { NextResponse, type NextRequest } from "next/server";
-import { ACCESS_COOKIE, REFRESH_COOKIE } from "./constants";
+import { ACCESS_COOKIE, MFA_COOKIE, REFRESH_COOKIE, SSO_COOKIE } from "./constants";
 import type { AuthErrorBody, AuthUser, AuthWorkspace, SessionPayload } from "./types";
 
 const BACKEND_API_URL = (process.env.BACKEND_API_URL ?? "").replace(/\/+$/, "");
@@ -25,6 +25,17 @@ export interface BackendAuthResponse {
   user: AuthUser;
   workspaces: AuthWorkspace[];
   tokens: TokenPair;
+}
+
+/** Returned instead of tokens when the account has two-factor authentication. */
+export interface BackendMfaChallenge {
+  mfaRequired: true;
+  mfaToken: string;
+  userEmail: string;
+}
+
+export function isMfaChallenge(value: BackendAuthResponse | BackendMfaChallenge): value is BackendMfaChallenge {
+  return (value as BackendMfaChallenge).mfaRequired === true;
 }
 
 /** An error from the backend, already reduced to what the UI may show. */
@@ -50,6 +61,7 @@ const FIELD_NAMES: Record<string, string> = {
   new_password: "password",
   newPassword: "password",
   token: "token",
+  code: "code",
 };
 
 function cleanMessage(msg: string): string {
@@ -181,4 +193,33 @@ export async function readJson(req: NextRequest): Promise<Record<string, unknown
 
 export function pick(body: Record<string, unknown>, keys: string[]): Record<string, unknown> {
   return Object.fromEntries(keys.filter((k) => k in body).map((k) => [k, body[k]]));
+}
+
+// ----------------------------------------------------------------- two-factor and single sign-on cookies
+
+/** Holds the challenge token between the password step and the code step (5 minutes). */
+export function setMfaCookie(res: NextResponse, token: string): void {
+  res.cookies.set(MFA_COOKIE, token, { httpOnly: true, secure: isProd, sameSite: "lax", path: "/api/auth", maxAge: 300 });
+}
+
+export function clearMfaCookie(res: NextResponse): void {
+  res.cookies.set(MFA_COOKIE, "", { httpOnly: true, secure: isProd, sameSite: "lax", path: "/api/auth", maxAge: 0 });
+}
+
+/** `state` + where to go afterwards, pinned to this browser for the SSO round trip (10 minutes). */
+export function setSsoCookie(res: NextResponse, value: { state: string; next: string }): void {
+  res.cookies.set(SSO_COOKIE, JSON.stringify(value), { httpOnly: true, secure: isProd, sameSite: "lax", path: "/api/auth/sso", maxAge: 600 });
+}
+
+export function readSsoCookie(req: NextRequest): { state: string; next: string } | null {
+  try {
+    const parsed = JSON.parse(req.cookies.get(SSO_COOKIE)?.value ?? "");
+    return typeof parsed?.state === "string" && typeof parsed?.next === "string" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearSsoCookie(res: NextResponse): void {
+  res.cookies.set(SSO_COOKIE, "", { httpOnly: true, secure: isProd, sameSite: "lax", path: "/api/auth/sso", maxAge: 0 });
 }

@@ -33,5 +33,10 @@ export const qk = {
   notifications: { all: ["notifications"] as const },
   team: { all: ["team"] as const },
   settings: { all: ["settings"] as const },
-  account: { me: ["account", "me"] as const, workspaces: ["account", "workspaces"] as const },
+  account: {
+    me: ["account", "me"] as const,
+    workspaces: ["account", "workspaces"] as const,
+    mfa: ["account", "mfa"] as const,
+    identities: ["account", "identities"] as const,
+  },
 };

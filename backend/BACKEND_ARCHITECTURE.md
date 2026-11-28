@@ -104,6 +104,22 @@ tests/                  unit, integration (real Postgres/Redis), security, brows
 - Passwords: Argon2id. Password reset: single-use hashed tokens with expiry, delivered through a
   pluggable mail sender (console in dev). Reset revokes all refresh tokens.
 
+### Sign-in: two-factor and single sign-on
+
+- **Two-factor (TOTP).** `services/auth/mfa.py`, `core/totp.py`. The secret is Fernet-encrypted on `users`;
+  accepted time steps must increase (no replays); recovery codes are SHA-256 hashed and single use. With 2FA on,
+  `/auth/login` (and the SSO callback) return a short-lived `mfa_challenge` token instead of session tokens; it
+  is completed once at `/auth/login/mfa`, with at most 5 attempts (Redis counters keyed by the token's `jti`).
+- **Single sign-on.** `services/auth/sso.py`. Google and generic OIDC use the authorization code flow with PKCE
+  and `nonce`; ID tokens are verified against the provider's JWKS. GitHub uses OAuth and its verified primary
+  email. `state` lives in Redis (single use, 10 minutes) and, in the web app, in an httpOnly cookie so the
+  callback must return to the browser that started it. Identities (`user_identities`) are matched by
+  (provider, subject), then by verified email; new accounts are created only if `SSO_ALLOW_SIGNUP` is on.
+- **Notification emails.** `services/notifications/service.py`. `transition()` queues a job on the
+  maintenance queue when a run starts waiting for approval (delayed, and skipped if answered by then) or fails.
+  Recipients: whoever started the run, else the workspace's owners and admins; each email is sent once (Redis
+  key). A Monday Celery beat job sends opt-in weekly digests.
+
 ## 5. BYOK credentials
 
 - Secrets are encrypted with **Fernet (AES-128-CBC + HMAC-SHA256)** via `MultiFernet`, using keys

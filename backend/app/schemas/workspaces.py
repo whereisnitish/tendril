@@ -64,3 +64,5 @@ class RoleUpdate(CamelModel):
 class ProfileUpdate(CamelModel):
     full_name: str | None = Field(None, min_length=1, max_length=120)
     avatar_url: str | None = Field(None, max_length=500, pattern=r"^https://")
+    #: Personal switch for notification emails.
+    email_notifications: bool | None = None

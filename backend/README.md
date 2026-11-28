@@ -108,13 +108,22 @@ Rotate the credential encryption key by putting a new key **first** in `CREDENTI
   a kernel with untrusted web content. Rootless Docker or gVisor (`runsc`) for browser containers is
   strongly recommended.
 - Set resource limits (`BROWSER_MEM_LIMIT`, `BROWSER_CPUS`) and worker concurrency to fit the host.
-- Mail: set `MAIL_BACKEND=smtp` and `SMTP_*` (password reset and invitations).
+- Mail: set `MAIL_BACKEND=smtp` and `SMTP_*` (password resets, invitations, notification emails).
+  `SMTP_SECURITY` is `starttls` (default), `ssl` or `none` (local test servers only).
+- Lost 2FA device and recovery codes: after checking who's asking, run
+  `docker compose exec api python scripts/disable_mfa.py person@example.com`.
+- Rotating `CREDENTIAL_ENCRYPTION_KEYS` also re-encrypts two-factor secrets (`scripts/rotate_credentials.py`).
 - Back up `artifacts` (or use MinIO / S3-compatible storage with `STORAGE_BACKEND=minio`).
 
 ## Security summary
 
 - Tenancy: every query is scoped by `workspace_id`. Foreign IDs return 404. RBAC is checked in API dependencies and services.
 - Auth: Argon2id passwords, 15-minute JWT access tokens, rotating refresh tokens with reuse detection, single-use reset tokens.
+- Two-factor: TOTP (RFC 6238) with the secret Fernet-encrypted, replay protection (a code's time step can't be reused),
+  10 single-use hashed recovery codes, and a sign-in challenge that allows 5 attempts and completes once.
+- Single sign-on: authorization code flow with `state` (single use, bound to the browser by an httpOnly cookie),
+  PKCE and `nonce`; OIDC ID tokens verified against the provider's JWKS, issuer, audience and expiry. Accounts are
+  linked only by a verified email.
 - BYOK: Fernet-encrypted at rest, write-only, masked in responses, redacted from logs. Key rotation is supported.
 - Browsers: one container per execution, no published ports, `cap_drop=ALL`, `no-new-privileges`, memory/CPU/PID limits, no host mounts, internal network, egress through a Squid proxy that refuses private/metadata destinations after DNS resolution, app-level URL checks before every navigation and after every redirect.
 - Live view: VNC bound to localhost inside the container. View-only and control VNC are separate servers. Access needs a 60-second single-use token checked by nginx `auth_request`, and control also needs an active takeover.

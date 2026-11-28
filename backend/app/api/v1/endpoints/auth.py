@@ -2,21 +2,28 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Request, status
 
-from app.api.deps import DB, CurrentUser, rate_limit
+from app.api.deps import DB, CurrentUser, RedisDep, rate_limit
 from app.core.config import get_settings
+from app.core.security import now_utc
 from app.schemas.auth import (
     AuthResponse,
     LoginRequest,
     LogoutRequest,
+    MfaChallenge,
+    MfaLoginRequest,
     PasswordResetConfirm,
     PasswordResetRequest,
     RefreshRequest,
     RegisterRequest,
+    SsoAuthorizeOut,
+    SsoCallbackRequest,
+    SsoProviderOut,
     TokenPair,
     UserOut,
     WorkspaceSummary,
 )
 from app.schemas.common import Message
+from app.services.auth import mfa, sso
 from app.services.auth import service as auth
 from app.services.workspaces import service as workspaces
 
@@ -46,13 +53,54 @@ async def register(body: RegisterRequest, request: Request, db: DB) -> AuthRespo
     return await _auth_response(db, user, tokens)
 
 
-@router.post("/login", response_model=AuthResponse, dependencies=[_auth_limit])
-async def login(body: LoginRequest, request: Request, db: DB) -> AuthResponse:
-    user = await auth.authenticate(db, body.email, body.password)
+async def _session_or_challenge(db: DB, request: Request, user) -> AuthResponse | MfaChallenge:  # noqa: ANN001
+    """Second step for accounts with two-factor authentication; otherwise a session."""
+    if mfa.is_enabled(user):
+        await db.commit()
+        return MfaChallenge(mfa_token=mfa.create_challenge(user), user_email=user.email)
     ua, ip = _client(request)
     tokens, _ = await auth.issue_tokens(db, user, user_agent=ua, ip=ip)
     await db.commit()
     return await _auth_response(db, user, tokens)
+
+
+@router.post("/login", response_model=AuthResponse | MfaChallenge, dependencies=[_auth_limit])
+async def login(body: LoginRequest, request: Request, db: DB) -> AuthResponse | MfaChallenge:
+    """Password sign-in. Accounts with 2FA get an `mfaToken` to complete at `/auth/login/mfa`."""
+    user = await auth.authenticate(db, body.email, body.password)
+    return await _session_or_challenge(db, request, user)
+
+
+@router.post("/login/mfa", response_model=AuthResponse, dependencies=[_auth_limit])
+async def login_mfa(body: MfaLoginRequest, request: Request, db: DB, redis: RedisDep) -> AuthResponse:
+    """Second sign-in step: an authenticator code or a recovery code."""
+    user = await mfa.complete_challenge(db, redis, body.mfa_token, body.code)
+    ua, ip = _client(request)
+    tokens, _ = await auth.issue_tokens(db, user, user_agent=ua, ip=ip)
+    await db.commit()
+    return await _auth_response(db, user, tokens)
+
+
+@router.get("/sso/providers", response_model=list[SsoProviderOut])
+async def sso_providers() -> list[SsoProviderOut]:
+    """Single sign-on methods enabled on this server (empty when none are configured)."""
+    return [SsoProviderOut(id=p.id, name=p.name) for p in sso.providers().values()]
+
+
+@router.post("/sso/{provider}/authorize", response_model=SsoAuthorizeOut, dependencies=[_auth_limit])
+async def sso_authorize(provider: str, redis: RedisDep) -> SsoAuthorizeOut:
+    """Start single sign-on. The caller redirects the browser to `authorizationUrl` and keeps `state`."""
+    url, state = await sso.authorize(redis, provider)
+    return SsoAuthorizeOut(authorization_url=url, state=state)
+
+
+@router.post("/sso/{provider}/callback", response_model=AuthResponse | MfaChallenge, dependencies=[_auth_limit])
+async def sso_callback(provider: str, body: SsoCallbackRequest, request: Request, db: DB, redis: RedisDep) -> AuthResponse | MfaChallenge:
+    """Finish single sign-on with the `code` and `state` the provider sent back."""
+    identity = await sso.complete(redis, provider, body.code, body.state)
+    user = await sso.sign_in(db, identity)
+    user.last_login_at = now_utc()
+    return await _session_or_challenge(db, request, user)
 
 
 @router.post("/refresh", response_model=TokenPair, dependencies=[_auth_limit])

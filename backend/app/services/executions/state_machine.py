@@ -7,6 +7,7 @@ whoever loses the race gets `False` back.
 
 from __future__ import annotations
 
+import logging
 import uuid
 from datetime import datetime
 from typing import Any
@@ -14,11 +15,15 @@ from typing import Any
 from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.exceptions import InvalidStateTransitionError
 from app.core.security import now_utc
 from app.db.enums import ExecutionStatus as S
 from app.db.enums import TaskStatus
 from app.db.models import Execution, Task
+from app.workers import dispatch
+
+logger = logging.getLogger(__name__)
 
 TRANSITIONS: dict[S, frozenset[S]] = {
     S.QUEUED: frozenset({S.RUNNING, S.CANCELLED, S.FAILED}),
@@ -110,7 +115,20 @@ async def transition(
     await sync_task_status(db, execution.task_id, execution.id, target)
     await db.commit()
     await db.refresh(execution)
+    _queue_notification(execution.id, target)
     return True
+
+
+def _queue_notification(execution_id: uuid.UUID, target: S) -> None:
+    """Email people about runs that need them or failed. Never breaks the transition."""
+    try:
+        if target == S.WAITING_FOR_APPROVAL:
+            # Delayed: someone watching the run live answers before the email goes out.
+            dispatch.enqueue_notification(execution_id, "approval", countdown=get_settings().approval_email_delay_seconds)
+        elif target == S.FAILED:
+            dispatch.enqueue_notification(execution_id, "failed")
+    except Exception:
+        logger.warning("Couldn't queue a notification email for execution %s", execution_id, exc_info=True)
 
 
 async def sync_task_status(db: AsyncSession, task_id: uuid.UUID, execution_id: uuid.UUID, status: S) -> None:

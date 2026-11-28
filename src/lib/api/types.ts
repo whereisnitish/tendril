@@ -4,6 +4,8 @@
  * UI's domain types (`@/types`).
  */
 import type {
+  MfaStatus,
+  ConnectedAccount,
   ActivityEvent,
   Agent,
   AgentInput,
@@ -128,8 +130,18 @@ export interface SettingsApi {
 export interface AccountApi {
   me(): Promise<User>;
   workspaces(): Promise<Workspace[]>;
-  updateProfile(input: { name: string }): Promise<User>;
-  changePassword(input: { currentPassword: string; newPassword: string }): Promise<void>;
+  updateProfile(input: { name?: string; emailNotifications?: boolean }): Promise<User>;
+  /** `currentPassword` is omitted when an SSO-only account sets its first password. */
+  changePassword(input: { currentPassword?: string; newPassword: string }): Promise<void>;
+  mfaStatus(): Promise<MfaStatus>;
+  /** New authenticator secret; nothing changes until `mfaEnable` confirms a code. */
+  mfaSetup(): Promise<{ secret: string; otpauthUri: string }>;
+  /** Returns the recovery codes (shown once). */
+  mfaEnable(code: string): Promise<string[]>;
+  mfaDisable(input: { password?: string; code: string }): Promise<void>;
+  mfaRegenerateRecoveryCodes(code: string): Promise<string[]>;
+  identities(): Promise<ConnectedAccount[]>;
+  unlinkIdentity(id: ID): Promise<void>;
   /** Owner only. Refused while runs are active, or for the user's only workspace. */
   deleteWorkspace(id: ID): Promise<void>;
 }

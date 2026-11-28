@@ -4,6 +4,10 @@
  */
 export const ACCESS_COOKIE = "al_access";
 export const REFRESH_COOKIE = "al_refresh";
+/** Second sign-in step (two-factor): the short-lived challenge token, never readable by page scripts. */
+export const MFA_COOKIE = "al_mfa";
+/** Single sign-on in progress: `state` and the post-login path, bound to this browser. */
+export const SSO_COOKIE = "al_sso";
 
 /** Pages that are only useful when signed out. */
 export const AUTH_PAGES = ["/login", "/signup", "/forgot-password", "/reset-password"] as const;

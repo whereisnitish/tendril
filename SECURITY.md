@@ -33,6 +33,7 @@ Especially interesting:
 - using the live view without a valid token, or controlling a browser you don't own
 - prompt injection that makes an agent skip approval for sensitive actions, or use tools it wasn't given
 - authentication or session flaws (token reuse, password reset, CSRF)
+- getting past two-factor authentication, or signing in as someone else through single sign-on
 
 Out of scope: problems that need a compromised host or Docker daemon, attacks on your own instance's
 deliberately weakened settings (for example `OLLAMA_ALLOW_PRIVATE_NETWORKS=true`), and websites blocking or

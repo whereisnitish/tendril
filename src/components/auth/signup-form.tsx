@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { AuthRequestError, authClient } from "@/lib/auth/client";
 import { passwordIsValid, safeNextPath } from "@/lib/auth/constants";
 import { AuthHeader, Field, FormAlert, PasswordChecklist, PasswordInput } from "./form-parts";
+import { SsoButtons } from "./sso-buttons";
 
 const schema = z.object({
   fullName: z.string().trim().min(1, "Enter your name").max(120, "Keep it under 120 characters"),
@@ -77,6 +78,7 @@ export function SignupForm() {
   return (
     <>
       <AuthHeader title="Create your account" description="Start automating the web with your own AI agents." />
+      <SsoButtons next={next} />
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {formError && <FormAlert>{formError}</FormAlert>}
 

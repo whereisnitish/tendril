@@ -7,6 +7,20 @@ export interface AuthUser {
   avatarUrl: string | null;
   createdAt: string;
   lastLoginAt: string | null;
+  hasPassword: boolean;
+  mfaEnabled: boolean;
+  emailNotifications: boolean;
+}
+
+/** Password (or SSO) accepted, but the account has two-factor authentication: ask for a code. */
+export interface MfaRequired {
+  mfaRequired: true;
+  email: string;
+}
+
+export interface SsoProvider {
+  id: string;
+  name: string;
 }
 
 export interface AuthWorkspace {

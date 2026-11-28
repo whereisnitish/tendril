@@ -1,10 +1,11 @@
-"""Outbound email. `console` logs a notice (no secrets); `smtp` sends for real."""
+"""Outbound email. `console` keeps messages in a development outbox (no secrets logged); `smtp` sends for real."""
 
 from __future__ import annotations
 
 import asyncio
 import logging
 import smtplib
+import ssl
 from email.message import EmailMessage
 
 from app.core.config import get_settings
@@ -15,13 +16,34 @@ logger = logging.getLogger(__name__)
 DEV_OUTBOX: list[EmailMessage] = []
 
 
-async def send_email(to: str, subject: str, body: str) -> None:
-    settings = get_settings()
+def build_message(to: str, subject: str, body: str, html: str | None = None) -> EmailMessage:
     msg = EmailMessage()
-    msg["From"] = settings.smtp_from
+    msg["From"] = get_settings().smtp_from
     msg["To"] = to
     msg["Subject"] = subject
     msg.set_content(body)
+    if html is not None:
+        msg.add_alternative(html, subtype="html")
+    return msg
+
+
+def _smtp_send(msg: EmailMessage) -> None:
+    s = get_settings()
+    if s.smtp_security == "ssl":
+        smtp: smtplib.SMTP = smtplib.SMTP_SSL(s.smtp_host, s.smtp_port, timeout=15, context=ssl.create_default_context())
+    else:
+        smtp = smtplib.SMTP(s.smtp_host, s.smtp_port, timeout=15)
+    with smtp:
+        if s.smtp_security == "starttls":
+            smtp.starttls(context=ssl.create_default_context())
+        if s.smtp_username:
+            smtp.login(s.smtp_username, s.smtp_password)
+        smtp.send_message(msg)
+
+
+async def send_email(to: str, subject: str, body: str, html: str | None = None) -> None:
+    settings = get_settings()
+    msg = build_message(to, subject, body, html)
 
     if settings.mail_backend == "console":
         if settings.is_production:
@@ -33,11 +55,4 @@ async def send_email(to: str, subject: str, body: str) -> None:
         logger.info("Email queued in development outbox: %s", subject)
         return
 
-    def _send() -> None:
-        with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=15) as smtp:
-            smtp.starttls()
-            if settings.smtp_username:
-                smtp.login(settings.smtp_username, settings.smtp_password)
-            smtp.send_message(msg)
-
-    await asyncio.to_thread(_send)
+    await asyncio.to_thread(_smtp_send, msg)

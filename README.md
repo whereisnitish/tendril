@@ -127,6 +127,10 @@ run in **Execution History** for its steps, screenshots, logs, token usage and c
 - **Isolated by default.** One locked-down container per run, no direct internet (a filtering egress proxy
   blocks private and cloud-metadata addresses), and web content is treated as untrusted input.
 - **Built for teams.** Workspaces, invitations, owner / admin / member roles and per-workspace limits.
+- **Secure sign-in.** Two-factor authentication (authenticator apps + recovery codes) and single sign-on
+  with Google, GitHub or any OpenID Connect provider (Okta, Microsoft Entra ID, Keycloak, Authentik…).
+- **Email notifications.** Get an email when an agent needs your approval or a run fails, plus an
+  optional weekly digest.
 - **Yours to run.** Self-hosted with Docker Compose. Apache-2.0.
 
 <br/>
@@ -181,7 +185,8 @@ All settings live in `infrastructure/.env`; [`.env.example`](infrastructure/.env
 | `PUBLIC_APP_URL`, `CORS_ORIGINS` | `http://localhost:3000` | Where the web app is served |
 | `NEXT_PUBLIC_API_BASE_URL`, `NEXT_PUBLIC_WS_URL`, `LIVE_VIEW_PUBLIC_BASE` | `localhost:8080` URLs | API URLs as seen from users' browsers (rebuild `web` after changing) |
 | `WORKER_CONCURRENCY` | `4` | Simultaneous runs per worker (about 2 GB of RAM each) |
-| `MAIL_BACKEND`, `SMTP_*` | `console` | Email for password resets and invitations |
+| `MAIL_BACKEND`, `SMTP_*` | `console` | Email for password resets, invitations and notifications |
+| `GOOGLE_CLIENT_*`, `GITHUB_CLIENT_*`, `OIDC_*` | off | Single sign-on providers (each appears once configured) |
 | `STORAGE_BACKEND` | `local` | `minio` for S3-compatible storage of screenshots and files |
 
 To serve Tendril on a real domain, put it behind HTTPS, update the URLs above and set `COOKIE_SECURE=true`.
@@ -233,6 +238,25 @@ stop any run instantly. Text from web pages is treated as data, never as instruc
 </details>
 
 <details>
+<summary><b>Can my team sign in with Google, GitHub or our company SSO?</b></summary>
+
+Yes. Create an OAuth app with the provider, register `{PUBLIC_APP_URL}/api/auth/sso/<google|github|oidc>/callback`
+as the redirect URL, and set its client id and secret in `infrastructure/.env` (`GOOGLE_*`, `GITHUB_*`, or
+`OIDC_ISSUER` + `OIDC_*` for Okta, Microsoft Entra ID, Keycloak, Authentik and others). The button appears on
+the sign-in page. Accounts are matched by verified email; set `SSO_ALLOW_SIGNUP=false` to allow only existing
+users. Two-factor authentication, if someone turned it on, is still asked for after SSO.
+</details>
+
+<details>
+<summary><b>How do I get the notification emails?</b></summary>
+
+Set `MAIL_BACKEND=smtp` and your `SMTP_*` settings in `infrastructure/.env`. To try it locally, run
+`docker compose --profile mail up -d` with `SMTP_HOST=mailpit SMTP_PORT=1025 SMTP_SECURITY=none` and open
+the test inbox at http://localhost:8025. Workspaces choose what's sent under **Settings → Notifications**, and
+each person can turn emails off for themselves.
+</details>
+
+<details>
 <summary><b>Does it run on Windows / macOS?</b></summary>
 
 Yes, anywhere Docker Desktop runs Linux containers. Use `setup.ps1` on Windows and `setup.sh` on macOS and
@@ -244,8 +268,8 @@ Linux.
 # 🧭 Project status
 
 Tendril is young (v0.1). It works end to end, but expect rough edges and breaking changes. Not built yet:
-recurring schedules, billing, two-factor authentication, SSO and email notifications. The monthly token
-budget is shown but not enforced. For untrusted multi-tenant use, run the browsers on a separate Docker
+recurring schedules, billing, SAML single sign-on and Slack/webhook notifications. The monthly token budget
+is shown but not enforced. For untrusted multi-tenant use, run the browsers on a separate Docker
 host (see the production notes).
 
 Ideas and bug reports are very welcome. [Open an issue](https://github.com/whereisnitish/tendril/issues).

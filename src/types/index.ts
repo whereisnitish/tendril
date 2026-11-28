@@ -18,6 +18,27 @@ export interface User {
   email: string;
   avatarUrl?: string;
   role: Role;
+  /** False for accounts created through single sign-on that haven't set a password. */
+  hasPassword: boolean;
+  mfaEnabled: boolean;
+  /** Personal switch for notification emails. */
+  emailNotifications: boolean;
+}
+
+export interface MfaStatus {
+  enabled: boolean;
+  enabledAt: string | null;
+  recoveryCodesRemaining: number;
+}
+
+/** An external sign-in (Google, GitHub, OIDC) linked to the user. */
+export interface ConnectedAccount {
+  id: ID;
+  provider: string;
+  providerName: string;
+  email: string | null;
+  createdAt: string;
+  lastUsedAt: string | null;
 }
 
 export interface Workspace {
@@ -28,7 +49,7 @@ export interface Workspace {
   role: Role;
 }
 
-export interface TeamMember extends User {
+export interface TeamMember extends Omit<User, "hasPassword" | "mfaEnabled" | "emailNotifications"> {
   /** Member id, or invitation id while `status` is "invited". */
   id: ID;
   userId?: ID;

@@ -2,7 +2,7 @@
 
 Legend: `[x]` done and verified by tests or a real run · `[~]` partial (see note) · `[ ]` not done
 
-Verification baseline (2026-11-27): `pytest` → **125 passed, 3 skipped** (the 3 are opt-in real-browser /
+Verification baseline (2026-11-27): `pytest` → **162 passed, 3 skipped** (the 3 are opt-in real-browser /
 real-LLM tests). Real browser tests (`tests/test_browser_runtime.py`) → **2 passed inside the worker
 container**. Full Compose stack: end-to-end execution, live view through public nginx, and a workflow run
 all verified by hand (see notes).
@@ -96,4 +96,16 @@ all verified by hand (see notes).
       page reads/writes the API (`src/lib/api/backend.ts`). Pages for features without a backend (billing,
       2FA, IP allowlist, device sessions, fake seat limits) were removed. Verified page by page in a browser.
 - [x] Workspace deletion refuses while runs are active (`workspace_busy`) or for a user's only workspace (`last_workspace`).
+
+## Phase 8 — Two-factor authentication, single sign-on, notification emails
+- [x] TOTP 2FA: setup with QR code, recovery codes (download/copy, regenerate), sign-in challenge, replay protection,
+      attempt limit, disable with password + code, admin reset script (`scripts/disable_mfa.py`); key rotation covers
+      2FA secrets. Tests: `tests/test_mfa.py` (including RFC 6238 test vectors).
+- [x] SSO: Google, GitHub and generic OIDC; state + PKCE + nonce; JWKS-verified ID tokens; link by verified email;
+      optional sign-up; 2FA still required; connected accounts (list, disconnect); SSO-only accounts can set a password.
+      Tests: `tests/test_sso.py`.
+- [x] Notification emails: approval needed (delayed, skipped if already answered), run failed, weekly digest;
+      workspace switches plus a personal opt-out; HTML + text; sent once. Tests: `tests/test_notifications.py`.
+- [x] Mailpit profile in Compose for local email testing; `SMTP_SECURITY` (starttls / ssl / none).
+- [ ] SAML single sign-on and SCIM provisioning are not implemented.
 - [ ] Real-LLM end-to-end test exists (`tests/test_live_llm.py`), but wasn't run here (it needs your API key).

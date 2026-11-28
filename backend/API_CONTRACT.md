@@ -206,7 +206,11 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 | Method | Path | Auth | Request | Success | Description |
 | --- | --- | --- | --- | --- | --- |
 | POST | `/api/v1/auth/register` | public | `RegisterRequest` | 201 `AuthResponse` | Register |
-| POST | `/api/v1/auth/login` | public | `LoginRequest` | 200 `AuthResponse` | Login |
+| POST | `/api/v1/auth/login` | public | `LoginRequest` | 200 `AuthResponse` \| `MfaChallenge` | Password sign-in. Accounts with 2FA get an `mfaToken` to complete at `/auth/login/mfa`. |
+| POST | `/api/v1/auth/login/mfa` | public | `MfaLoginRequest` | 200 `AuthResponse` | Second sign-in step: an authenticator code or a recovery code. |
+| GET | `/api/v1/auth/sso/providers` | public | — | 200 `SsoProviderOut[]` | Single sign-on methods enabled on this server (empty when none are configured). |
+| POST | `/api/v1/auth/sso/{provider}/authorize` | public | — | 200 `SsoAuthorizeOut` | Start single sign-on. The caller redirects the browser to `authorizationUrl` and keeps `state`. |
+| POST | `/api/v1/auth/sso/{provider}/callback` | public | `SsoCallbackRequest` | 200 `AuthResponse` \| `MfaChallenge` | Finish single sign-on with the `code` and `state` the provider sent back. |
 | POST | `/api/v1/auth/refresh` | public | `RefreshRequest` | 200 `TokenPair` | Refresh |
 | POST | `/api/v1/auth/logout` | 🔒 | `LogoutRequest` | 200 `Message` | Logout |
 | POST | `/api/v1/auth/password-reset/request` | public | `PasswordResetRequest` | 202 `Message` | Password Reset Request |
@@ -287,6 +291,13 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 | GET | `/api/v1/users/me` | 🔒 | — | 200 `UserOut` | Me |
 | PATCH | `/api/v1/users/me` | 🔒 | `ProfileUpdate` | 200 `UserOut` | Update Me |
 | POST | `/api/v1/users/me/password` | 🔒 | `ChangePasswordRequest` | 200 `Message` | Change Password |
+| GET | `/api/v1/users/me/mfa` | 🔒 | — | 200 `MfaStatusOut` | Mfa Status |
+| POST | `/api/v1/users/me/mfa/setup` | 🔒 | — | 200 `MfaSetupOut` | New secret and otpauth:// URI (show it as a QR code). Confirm with `/me/mfa/enable` within 10 minutes. |
+| POST | `/api/v1/users/me/mfa/enable` | 🔒 | `MfaCodeRequest` | 200 `RecoveryCodesOut` | Turn on 2FA with a code from the app. The recovery codes appear only in this response. |
+| POST | `/api/v1/users/me/mfa/recovery-codes` | 🔒 | `MfaCodeRequest` | 200 `RecoveryCodesOut` | Replace all recovery codes (the old ones stop working). |
+| POST | `/api/v1/users/me/mfa/disable` | 🔒 | `MfaDisableRequest` | 200 `Message` | Mfa Disable |
+| GET | `/api/v1/users/me/identities` | 🔒 | — | 200 `IdentityOut[]` | Identities |
+| DELETE | `/api/v1/users/me/identities/{identity_id}` | 🔒 | — | 204  | Unlink Identity |
 
 ### workflows
 
@@ -474,7 +485,7 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 
 | Field | Type | Required |
 | --- | --- | :-: |
-| `currentPassword` | string | ✓ |
+| `currentPassword` | string \| null |  |
 | `newPassword` | string | ✓ |
 
 #### Condition
@@ -706,6 +717,17 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 | `currentUrl` | string \| null |  |
 | `progress` | object \| null |  |
 
+#### IdentityOut
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `id` | string | ✓ |
+| `provider` | string | ✓ |
+| `providerName` | string | ✓ |
+| `email` | string \| null | ✓ |
+| `createdAt` | string | ✓ |
+| `lastUsedAt` | string \| null | ✓ |
+
 #### IntegrationOut
 
 | Field | Type | Required |
@@ -818,6 +840,49 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 | --- | --- | :-: |
 | `content` | string | ✓ |
 | `agentId` | string \| null |  |
+
+#### MfaChallenge
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `mfaRequired` | boolean |  |
+| `mfaToken` | string | ✓ |
+| `userEmail` | string | ✓ |
+
+#### MfaCodeRequest
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `code` | string | ✓ |
+
+#### MfaDisableRequest
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `password` | string \| null |  |
+| `code` | string | ✓ |
+
+#### MfaLoginRequest
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `mfaToken` | string | ✓ |
+| `code` | string | ✓ |
+
+#### MfaSetupOut
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `secret` | string | ✓ |
+| `otpauthUri` | string | ✓ |
+
+#### MfaStatusOut
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `enabled` | boolean | ✓ |
+| `enabledAt` | string \| null | ✓ |
+| `recoveryCodesRemaining` | integer | ✓ |
 
 #### ModelInfo
 
@@ -969,6 +1034,7 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 | --- | --- | :-: |
 | `fullName` | string \| null |  |
 | `avatarUrl` | string \| null |  |
+| `emailNotifications` | boolean \| null |  |
 
 #### ProviderOut
 
@@ -993,6 +1059,12 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 | `inputTokens` | integer \| null | ✓ |
 | `outputTokens` | integer \| null | ✓ |
 | `costUsd` | string \| null | ✓ |
+
+#### RecoveryCodesOut
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `recoveryCodes` | string[] | ✓ |
 
 #### RefreshRequest
 
@@ -1043,6 +1115,27 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 | --- | --- | :-: |
 | `url` | string | ✓ |
 | `expiresAt` | string | ✓ |
+
+#### SsoAuthorizeOut
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `authorizationUrl` | string | ✓ |
+| `state` | string | ✓ |
+
+#### SsoCallbackRequest
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `code` | string | ✓ |
+| `state` | string | ✓ |
+
+#### SsoProviderOut
+
+| Field | Type | Required |
+| --- | --- | :-: |
+| `id` | string | ✓ |
+| `name` | string | ✓ |
 
 #### SummaryOut
 
@@ -1199,6 +1292,9 @@ Auth: 🔒 = `Authorization: Bearer`, 🏢 = workspace-scoped (`X-Workspace-Id`)
 | `avatarUrl` | string \| null | ✓ |
 | `createdAt` | string | ✓ |
 | `lastLoginAt` | string \| null | ✓ |
+| `hasPassword` | boolean | ✓ |
+| `mfaEnabled` | boolean | ✓ |
+| `emailNotifications` | boolean | ✓ |
 
 #### Viewport
 

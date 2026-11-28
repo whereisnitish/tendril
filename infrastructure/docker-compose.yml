@@ -187,6 +187,18 @@ services:
     networks: [backend]
     restart: unless-stopped
 
+  # Optional local inbox for notification and password-reset emails:
+  #   docker compose --profile mail up -d
+  # with MAIL_BACKEND=smtp, SMTP_HOST=mailpit, SMTP_PORT=1025, SMTP_SECURITY=none in .env.
+  # Read the mail at http://localhost:8025 (bound to this machine only).
+  mailpit:
+    image: axllent/mailpit:v1.33.1
+    profiles: ["mail"]
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT:-8025}:8025"
+    networks: [backend]
+    restart: unless-stopped
+
   # Optional S3-compatible artifact storage: `docker compose --profile minio up -d`
   # and set STORAGE_BACKEND=minio plus MINIO_* in .env.
   minio:

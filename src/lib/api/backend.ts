@@ -6,6 +6,8 @@
 import { backend, call, currentWorkspaceId, getAll } from "@/lib/backend/session";
 import { registerCatalog, toolLabel } from "@/lib/catalog";
 import type {
+  MfaStatus,
+  ConnectedAccount,
   ActivityEvent,
   ActivityKind,
   Agent,
@@ -528,7 +530,21 @@ interface BUser {
   email: string;
   fullName: string;
   avatarUrl: string | null;
+  hasPassword: boolean;
+  mfaEnabled: boolean;
+  emailNotifications: boolean;
 }
+
+const toUser = (u: BUser, ws: Workspace): User => ({
+  id: u.id,
+  name: u.fullName,
+  email: u.email,
+  avatarUrl: u.avatarUrl ?? undefined,
+  role: ws.role,
+  hasPassword: u.hasPassword,
+  mfaEnabled: u.mfaEnabled,
+  emailNotifications: u.emailNotifications,
+});
 
 async function currentWorkspace(): Promise<Workspace> {
   const list = await backend.get<Workspace[]>("/workspaces");
@@ -902,16 +918,27 @@ export const backendApi: Api = {
   account: {
     me: async (): Promise<User> => {
       const [u, ws] = await Promise.all([backend.get<BUser>("/users/me"), currentWorkspace()]);
-      return { id: u.id, name: u.fullName, email: u.email, avatarUrl: u.avatarUrl ?? undefined, role: ws.role };
+      return toUser(u, ws);
     },
     workspaces: () => backend.get<Workspace[]>("/workspaces"),
-    updateProfile: async ({ name }) => {
-      const [u, ws] = await Promise.all([backend.patch<BUser>("/users/me", { fullName: name }), currentWorkspace()]);
-      return { id: u.id, name: u.fullName, email: u.email, avatarUrl: u.avatarUrl ?? undefined, role: ws.role };
+    updateProfile: async ({ name, emailNotifications }) => {
+      const body = { ...(name !== undefined ? { fullName: name } : {}), ...(emailNotifications !== undefined ? { emailNotifications } : {}) };
+      const [u, ws] = await Promise.all([backend.patch<BUser>("/users/me", body), currentWorkspace()]);
+      return toUser(u, ws);
     },
     changePassword: async (input) => {
       await backend.post("/users/me/password", input);
     },
+    mfaStatus: () => backend.get<MfaStatus>("/users/me/mfa"),
+    mfaSetup: () => backend.post<{ secret: string; otpauthUri: string }>("/users/me/mfa/setup", {}),
+    mfaEnable: async (code) => (await backend.post<{ recoveryCodes: string[] }>("/users/me/mfa/enable", { code })).recoveryCodes,
+    mfaDisable: async (input) => {
+      await backend.post("/users/me/mfa/disable", input);
+    },
+    mfaRegenerateRecoveryCodes: async (code) =>
+      (await backend.post<{ recoveryCodes: string[] }>("/users/me/mfa/recovery-codes", { code })).recoveryCodes,
+    identities: () => backend.get<ConnectedAccount[]>("/users/me/identities"),
+    unlinkIdentity: (id) => backend.delete(`/users/me/identities/${id}`),
     deleteWorkspace: (id) => backend.delete(`/workspaces/${id}`),
   },
 };

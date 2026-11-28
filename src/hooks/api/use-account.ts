@@ -75,7 +75,7 @@ export function useUpdateSettings() {
 export function useUpdateProfile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (input: { name: string }) => api.account.updateProfile(input),
+    mutationFn: (input: { name?: string; emailNotifications?: boolean }) => api.account.updateProfile(input),
     onSuccess: (me) => {
       qc.setQueryData(qk.account.me, me);
       void qc.invalidateQueries({ queryKey: sessionQueryKey });
@@ -85,5 +85,42 @@ export function useUpdateProfile() {
 }
 
 export function useChangePassword() {
-  return useMutation({ mutationFn: (input: { currentPassword: string; newPassword: string }) => api.account.changePassword(input) });
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: { currentPassword?: string; newPassword: string }) => api.account.changePassword(input),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.account.me }),
+  });
+}
+
+export function useMfaStatus() {
+  return useAppQuery({ queryKey: qk.account.mfa, queryFn: () => api.account.mfaStatus() });
+}
+
+/** After 2FA changes: refresh its status and the profile (`mfaEnabled`). */
+function useMfaMutation<TVars, TResult>(fn: (vars: TVars) => Promise<TResult>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: qk.account.mfa });
+      void qc.invalidateQueries({ queryKey: qk.account.me });
+    },
+  });
+}
+
+export const useMfaSetup = () => useMutation({ mutationFn: () => api.account.mfaSetup() });
+export const useMfaEnable = () => useMfaMutation((code: string) => api.account.mfaEnable(code));
+export const useMfaDisable = () => useMfaMutation((input: { password?: string; code: string }) => api.account.mfaDisable(input));
+export const useMfaRegenerateCodes = () => useMfaMutation((code: string) => api.account.mfaRegenerateRecoveryCodes(code));
+
+export function useConnectedAccounts() {
+  return useAppQuery({ queryKey: qk.account.identities, queryFn: () => api.account.identities() });
+}
+
+export function useUnlinkAccount() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.account.unlinkIdentity(id),
+    onSuccess: () => void qc.invalidateQueries({ queryKey: qk.account.identities }),
+  });
 }

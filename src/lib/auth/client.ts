@@ -1,5 +1,5 @@
 /** Browser-side calls to the app's own /api/auth/* routes (never to the backend directly). */
-import type { AuthErrorBody, SessionPayload } from "./types";
+import type { AuthErrorBody, MfaRequired, SessionPayload, SsoProvider } from "./types";
 
 export class AuthRequestError extends Error {
   constructor(
@@ -46,7 +46,10 @@ export function fetchSession(): Promise<SessionPayload> {
 }
 
 export const authClient = {
-  login: (body: { email: string; password: string }) => call<SessionPayload>("/api/auth/login", { body }),
+  login: (body: { email: string; password: string }) => call<SessionPayload | MfaRequired>("/api/auth/login", { body }),
+  /** Second step for accounts with two-factor authentication. */
+  loginMfa: (code: string) => call<SessionPayload>("/api/auth/login/mfa", { body: { code } }),
+  ssoProviders: () => call<SsoProvider[]>("/api/auth/sso/providers"),
   register: (body: { email: string; password: string; fullName: string; workspaceName?: string }) =>
     call<SessionPayload>("/api/auth/register", { body }),
   logout: () => call<{ ok: true }>("/api/auth/logout", { body: {} }),

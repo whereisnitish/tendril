@@ -49,7 +49,15 @@ async def get_user_by_email(db: AsyncSession, email: str) -> User | None:
 async def register(db: AsyncSession, *, email: str, password: str, full_name: str, workspace_name: str | None) -> User:
     if await get_user_by_email(db, email):
         raise ConflictError("An account with this email already exists", code="email_taken")
-    user = User(email=email.lower(), password_hash=hash_password(password), full_name=full_name.strip())
+    return await create_account(db, email=email, password_hash=hash_password(password), full_name=full_name, workspace_name=workspace_name)
+
+
+async def create_account(db: AsyncSession, *, email: str, password_hash: str | None, full_name: str, workspace_name: str | None) -> User:
+    """New user with their own workspace; pending invitations to the email are accepted.
+
+    `password_hash` is None for accounts created through single sign-on.
+    """
+    user = User(email=email.lower(), password_hash=password_hash, full_name=full_name.strip())
     db.add(user)
     await db.flush()
 
@@ -84,7 +92,7 @@ async def authenticate(db: AsyncSession, email: str, password: str) -> User:
         raise AuthenticationError("Invalid email or password", code="invalid_credentials")
     if not user.is_active:
         raise AuthenticationError("This account is disabled", code="account_disabled")
-    if password_needs_rehash(user.password_hash):
+    if user.password_hash and password_needs_rehash(user.password_hash):
         user.password_hash = hash_password(password)
     user.last_login_at = now_utc()
     return user
@@ -193,8 +201,9 @@ async def confirm_password_reset(db: AsyncSession, raw_token: str, new_password:
     await db.commit()
 
 
-async def change_password(db: AsyncSession, user: User, current: str, new: str) -> None:
-    if not verify_password(current, user.password_hash):
+async def change_password(db: AsyncSession, user: User, current: str | None, new: str) -> None:
+    """Change the password. Accounts created through single sign-on can set a first one without `current`."""
+    if user.password_hash is not None and not verify_password(current or "", user.password_hash):
         raise AuthenticationError("Current password is incorrect", code="invalid_credentials")
     user.password_hash = hash_password(new)
     await revoke_all_sessions(db, user.id)

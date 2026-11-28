@@ -8,9 +8,10 @@ import { ErrorState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
-import { useChangePassword, useSettings, useUpdateSettings } from "@/hooks/api/use-account";
+import { useChangePassword, useMe, useSettings, useUpdateSettings } from "@/hooks/api/use-account";
 import { passwordIsValid } from "@/lib/auth/constants";
 import type { WorkspaceSettings } from "@/types";
+import { ConnectedAccountsSection, TwoFactorSection } from "./account-security";
 import { FieldRow, SectionSkeleton, SettingsSection } from "./settings-section";
 
 type Security = WorkspaceSettings["security"];
@@ -51,6 +52,8 @@ export function SecuritySettings() {
     <>
       <AgentSafetyForm saved={data.security} />
       <PasswordForm />
+      <TwoFactorSection />
+      <ConnectedAccountsSection />
     </>
   );
 }
@@ -148,21 +151,26 @@ function AgentSafetyForm({ saved }: { saved: Security }) {
 
 function PasswordForm() {
   const change = useChangePassword();
+  const { data: me } = useMe();
+  // Accounts created through single sign-on can set a first password (no current one).
+  const settingFirst = me?.hasPassword === false;
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const mismatch = confirm.length > 0 && confirm !== next;
-  const canSave = current.length > 0 && passwordIsValid(next) && confirm === next && !change.isPending;
+  const canSave = (settingFirst || current.length > 0) && passwordIsValid(next) && confirm === next && !change.isPending;
 
   const save = () =>
     change.mutate(
-      { currentPassword: current, newPassword: next },
+      settingFirst ? { newPassword: next } : { currentPassword: current, newPassword: next },
       {
         onSuccess: () => {
           setCurrent("");
           setNext("");
           setConfirm("");
-          toast.success("Password changed", { description: "You've been signed out on your other devices." });
+          toast.success(settingFirst ? "Password set" : "Password changed", {
+            description: settingFirst ? "You can now also sign in with your email and password." : "You've been signed out on your other devices.",
+          });
         },
         onError: (err) => toast.error(err.message),
       },
@@ -171,11 +179,15 @@ function PasswordForm() {
   return (
     <SettingsSection
       title="Password"
-      description="Changing your password signs you out everywhere else."
+      description={
+        settingFirst
+          ? "You sign in with single sign-on. Set a password to also sign in with your email."
+          : "Changing your password signs you out everywhere else."
+      }
       footer={
         <Button disabled={!canSave} onClick={save}>
           {change.isPending && <LoaderCircle className="animate-spin" />}
-          Change password
+          {settingFirst ? "Set password" : "Change password"}
         </Button>
       }
     >
@@ -186,9 +198,11 @@ function PasswordForm() {
           if (canSave) save();
         }}
       >
-        <FieldRow label="Current password" htmlFor="pw-current">
-          <PasswordInput id="pw-current" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
-        </FieldRow>
+        {!settingFirst && (
+          <FieldRow label="Current password" htmlFor="pw-current">
+            <PasswordInput id="pw-current" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+          </FieldRow>
+        )}
         <FieldRow label="New password" htmlFor="pw-new" hint={<PasswordChecklist value={next} />}>
           <PasswordInput id="pw-new" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
         </FieldRow>

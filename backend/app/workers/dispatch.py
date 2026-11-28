@@ -15,3 +15,8 @@ def enqueue_execution(execution_id: uuid.UUID, countdown: float | None = None) -
 def enqueue_workflow(workflow_execution_id: uuid.UUID) -> str:
     result = celery_app.send_task("tendril.run_workflow", args=[str(workflow_execution_id)], queue="workflows")
     return result.id
+
+
+def enqueue_notification(execution_id: uuid.UUID, kind: str, countdown: float | None = None) -> None:
+    """Approval / failure email for a run (sent by the maintenance worker)."""
+    celery_app.send_task("tendril.maintenance.notify_execution", args=[str(execution_id), kind], queue="maintenance", countdown=countdown)
